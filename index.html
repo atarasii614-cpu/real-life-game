@@ -126,6 +126,21 @@
     border-radius:999px;padding:4px 12px;font-size:15px;font-weight:bold;letter-spacing:2px;
     white-space:nowrap;pointer-events:none;text-shadow:0 1px 3px #000}
   #wantedHud .wantedSub{color:#fff;font-size:11px;letter-spacing:0;margin-left:5px}
+  /* weapons: fire / switch buttons + ammo pill (only while armed) */
+  #weaponPill{position:absolute;bottom:118px;left:50%;transform:translateX(-50%);z-index:12;
+    background:rgba(20,28,40,.85);color:#fff;border:1px solid rgba(255,255,255,.45);
+    border-radius:999px;padding:5px 15px;font-size:13.5px;font-weight:bold;white-space:nowrap;
+    pointer-events:auto;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+  #fireBtn{position:absolute;right:122px;bottom:96px;width:86px;height:86px;border-radius:50%;
+    background:rgba(214,69,69,.93);color:#fff;font-size:16px;font-weight:bold;line-height:1.25;
+    border:3px solid rgba(255,255,255,.85);pointer-events:auto;cursor:pointer;
+    box-shadow:0 4px 12px rgba(0,0,0,.35);z-index:12}
+  #fireBtn:active{transform:scale(.93)}
+  #switchBtn{position:absolute;right:138px;bottom:196px;z-index:12}
+  #crosshair{position:absolute;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;
+    border:2px solid rgba(255,255,255,.92);border-radius:50%;z-index:14;pointer-events:none;
+    box-shadow:0 0 0 1.5px rgba(0,0,0,.45),inset 0 0 0 1.5px rgba(0,0,0,.25);
+    background:radial-gradient(circle,rgba(255,80,80,.95) 0 2px,transparent 3px)}
   /* car shop */
   .carTopBtns{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}
   .carMiniBtn{flex:1;min-width:96px;min-height:42px;border:2px solid #d8e2ee;background:#f2f8ff;
@@ -187,6 +202,10 @@
     #carHud{bottom:calc(150px + env(safe-area-inset-bottom));font-size:11.5px;padding:4px 11px}
     #wantedHud{top:calc(7px + env(safe-area-inset-top));font-size:13px;padding:3px 9px}
     #wantedHud .wantedSub{display:none}
+    #weaponPill{bottom:calc(150px + env(safe-area-inset-bottom));font-size:12.5px;padding:4px 12px}
+    #fireBtn{right:calc(104px + env(safe-area-inset-right));bottom:calc(34px + env(safe-area-inset-bottom));
+      width:78px;height:78px;font-size:14px}
+    #switchBtn{right:calc(119px + env(safe-area-inset-right));bottom:calc(126px + env(safe-area-inset-bottom))}
     .carFilters{grid-template-columns:1fr 1fr}
     .carRow{padding:9px 10px}
     .carRowMain{font-size:14px}
@@ -286,6 +305,10 @@
     <button class="roundBtn" id="jumpBtn">⬆<br>跳ぶ</button>
   </div>
   <button id="actionBtn">アクション</button>
+  <button id="fireBtn" class="hidden">🔥<br>撃つ</button>
+  <button id="switchBtn" class="roundBtn hidden">🔄<br>武器</button>
+  <button id="weaponPill" class="hidden"></button>
+  <div id="crosshair" class="hidden"></div>
   <div id="toast" class="hidden"></div>
 </div>
 
@@ -316,6 +339,7 @@
     <div id="connStatus"></div>
     <p style="margin-top:10px;font-size:12.5px">
       操作：WASD／ジョイスティックで移動、マウス・指ドラッグでカメラ、Eキー／緑ボタンでアクション、Spaceでジャンプ。<br>
+      武器は街の南の武器屋で買える（撃つと指名手配に注意）。<br>
       仕事は店の中を実際に歩いて働くシフト制。生活データはこのブラウザに自動保存されます。
     </p>
   </div>
@@ -368,7 +392,7 @@ function defaultSave(){return{
   money:30000,day:1,minutes:8*60,hunger:80,energy:90,mood:70,
   skills:{work:0,fish:0,body:0,mind:0,cook:0},
   carOwned:false,carColor:0x2e75b6,rentCarUntilDay:0,garage:[],activeCarUid:null,rental:null,
-  goalsDone:{},stats:{jobs:0,deliveries:0,fishJobs:0,earned:0,cooks:0,furnitureBought:0,cleanings:0,carsBought:0,refuels:0},
+  goalsDone:{},stats:{jobs:0,deliveries:0,fishJobs:0,earned:0,cooks:0,furnitureBought:0,cleanings:0,carsBought:0,refuels:0,weaponsBought:0,shotsFired:0},
   lastRentDay:1,
   homeType:'oneroom',homeOwned:false,cleanliness:82,
   furnitureInventory:{},
@@ -379,7 +403,8 @@ function defaultSave(){return{
     {uid:'starter-tv',type:'tv',x:4.4,z:2.2,rot:Math.PI},
     {uid:'starter-fridge',type:'fridge',x:5.2,z:-2.6,rot:0}
   ],
-  ingredients:{},dishes:{}
+  ingredients:{},dishes:{},
+  weapons:{},ammo:{},equippedWeapon:null
 };}
 let S=defaultSave();
 function saveKey(){return SAVE_PREFIX+(G.name||'player');}
@@ -397,10 +422,12 @@ function loadSave(){try{const raw=localStorage.getItem(saveKey());
     if(!['oneroom','ldk','house'].includes(S.homeType))S.homeType='oneroom';
     if(typeof S.cleanliness!=='number')S.cleanliness=82;
     if(typeof S.mood!=='number')S.mood=70;
+    ensureWeaponData();
     ensureCarData();
     return true;}
 }catch(e){}return false;}
 function saveGame(){try{
+  ensureWeaponData();
   const data=Object.assign({},S,{
     furniturePlaced:S.furniturePlaced.map(({uid,type,x,z,rot})=>({uid,type,x,z,rot}))
   });
@@ -480,7 +507,7 @@ function labelSprite(text,scale,bg){
   return sp;
 }
 
-/* ---------- places (18) ---------- */
+/* ---------- places (20) ---------- */
 /* facing: direction the door faces ('S'=+z,'N'=-z,'E'=+x,'W'=-x) */
 const PLACES=[
  {id:'home',      name:'自宅',        x:-33,z:-33,w:11,d:10,h:6, color:0xf3e2c7,roof:0xb5563c,sign:'#8a5a2b',facing:'E'},
@@ -501,7 +528,8 @@ const PLACES=[
  {id:'river',     name:'川の釣り場',  x:12, z:44, w:16,d:4, h:0, color:0x4aa3d8,roof:0,sign:'#1d6fa8',facing:'N',open:true},
  {id:'realestate',name:'不動産屋',    x:-48,z:-16,w:11,d:10,h:6, color:0xdcecf7,roof:0x2e75b6,sign:'#1d5fa8',facing:'E'},
  {id:'furniture', name:'家具屋',      x:-48,z:16, w:11,d:10,h:6, color:0xf3dfc2,roof:0x9a6a35,sign:'#7a5230',facing:'E'},
- {id:'gasstation',name:'ガソリンスタンド',x:49,z:-36,w:11,d:10,h:6, color:0xfdf3e0,roof:0xd64545,sign:'#c0392b',facing:'S'}
+ {id:'gasstation',name:'ガソリンスタンド',x:49,z:-36,w:11,d:10,h:6, color:0xfdf3e0,roof:0xd64545,sign:'#c0392b',facing:'S'},
+ {id:'weaponshop',name:'武器屋',      x:17, z:35, w:12,d:10,h:6, color:0x4a4f57,roof:0x8a2f2f,sign:'#7a1f1f',facing:'N'}
 ];
 const placeById={};PLACES.forEach(p=>placeById[p.id]=p);
 const townColliders=[];   // {minX,maxX,minZ,maxZ}
@@ -611,7 +639,7 @@ const townGroup=new THREE.Group();scene.add(townGroup);
                       local.z+(p.facing==='S'?so:p.facing==='N'?-so:0));
     sign.rotation.y=dp.ry;sign.castShadow=true;g.add(sign);p._sign=sign;
     // awning for shops
-    if(['konbini','cafe','restaurant','super','clothes','realestate','furniture','gasstation'].includes(p.id)){
+    if(['konbini','cafe','restaurant','super','clothes','realestate','furniture','gasstation','weaponshop'].includes(p.id)){
       const aw=box(4.6,0.14,1.7,p.roof,local.x+(p.facing==='E'?0.9:p.facing==='W'?-0.9:0),3.1,
                    local.z+(p.facing==='S'?0.9:p.facing==='N'?-0.9:0),g);
       aw.rotation.y=dp.ry;
@@ -619,11 +647,23 @@ const townGroup=new THREE.Group();scene.add(townGroup);
     addCollider(p.x,p.z,p.w+0.4,p.d+0.4);
     p._collider=townColliders[townColliders.length-1];
   });
-  // trees & lamps along roads
+  // trees & lamps along roads (never inside a traffic lane or the
+  // fountain roundabout — a tree collider in a lane jams traffic forever)
   for(let i=0;i<26;i++){
-    const side=pick([-1,1]),along=rand(-50,50);
-    if(Math.random()<0.5)makeTree(along,side*6.4,rand(.8,1.25));
-    else makeTree(side*6.4,along,rand(.8,1.25));
+    let tx=0,tz=0,ok=false;
+    for(let k=0;k<8&&!ok;k++){
+      const side=pick([-1,1]),along=rand(-50,50);
+      if(Math.random()<0.5){tx=along;tz=side*6.4;}
+      else{tx=side*6.4;tz=along;}
+      ok=tx*tx+tz*tz>110; // clear of the roundabout
+      if(ok&&Math.abs(Math.abs(tx)-2.3)<2.6)ok=false; // vertical lanes x=±2.3
+      if(ok){
+        const laneZ=[-2.3,2.3,-26.75,27.5];
+        for(let j=0;j<laneZ.length;j++)
+          if(Math.abs(tz-laneZ[j])<2.6){ok=false;break;}
+      }
+    }
+    if(ok)makeTree(tx,tz,rand(.8,1.25));
   }
   window._lampMats=[];
   for(let i=-3;i<=3;i++){makeLamp(i*15,5.6);makeLamp(i*15,-5.6);makeLamp(5.6,i*15);makeLamp(-5.6,i*15);}
@@ -769,6 +809,114 @@ function setCarry(label,color){
   else ci.classList.add('hidden');
 }
 
+/* ============================================================
+   Weapons: data, save shape, hand meshes
+   (firing logic lives further down, after the knockdown systems)
+   ============================================================ */
+const WEAPONS={
+ bat:{id:'bat',name:'木刀',icon:'🏏',price:3000,melee:true,range:2.35,rate:0.42,knock:4.7,muzzleZ:0.7,
+   desc:'近くの相手や物を吹き飛ばす'},
+ handgun:{id:'handgun',name:'ハンドガン',icon:'🔫',price:80000,mag:12,rate:0.26,reload:1.1,range:46,
+   spread:0.012,pellets:1,carDmg:3.2,knock:5.6,ammoPrice:1200,ammoBox:24,muzzleZ:0.42,desc:'扱いやすい定番'},
+ shotgun:{id:'shotgun',name:'ショットガン',icon:'💥',price:180000,mag:6,rate:0.85,reload:1.8,range:27,
+   spread:0.055,pellets:6,carDmg:2.3,knock:6.2,ammoPrice:2400,ammoBox:18,muzzleZ:0.95,desc:'近距離で6発ばらまく'},
+ smg:{id:'smg',name:'サブマシンガン',icon:'🔥',price:300000,mag:32,rate:0.085,reload:1.4,range:40,
+   spread:0.03,pellets:1,carDmg:2.4,knock:5.2,ammoPrice:3000,ammoBox:64,auto:true,muzzleZ:0.55,desc:'長押しで連射'},
+ rifle:{id:'rifle',name:'アサルトライフル',icon:'🎯',price:600000,mag:30,rate:0.13,reload:1.6,range:62,
+   spread:0.009,pellets:1,carDmg:5,knock:6,ammoPrice:4500,ammoBox:60,auto:true,muzzleZ:0.85,desc:'連射＋威力＋射程'},
+ sniper:{id:'sniper',name:'スナイパーライフル',icon:'🔭',price:900000,mag:5,rate:1.5,reload:2.4,range:95,
+   spread:0.0012,pellets:1,carDmg:14,knock:7.6,ammoPrice:6000,ammoBox:10,muzzleZ:1.15,desc:'遠くから一撃'},
+ rocket:{id:'rocket',name:'ロケットランチャー',icon:'🚀',price:3000000,mag:1,rate:1.6,reload:2.6,range:85,
+   spread:0.004,pellets:1,carDmg:100,knock:8,ammoPrice:60000,ammoBox:2,projectile:true,muzzleZ:0.75,
+   desc:'爆発で車も吹き飛ぶ。弾は高級'}
+};
+const WEAPON_ORDER=['bat','handgun','shotgun','smg','rifle','sniper','rocket'];
+/* old saves migrate to "no weapons"; unknown ids are dropped */
+function ensureWeaponData(){
+  if(!S.weapons||typeof S.weapons!=='object'||Array.isArray(S.weapons))S.weapons={};
+  if(!S.ammo||typeof S.ammo!=='object'||Array.isArray(S.ammo))S.ammo={};
+  WEAPON_ORDER.forEach(id=>{
+    const w=WEAPONS[id];
+    if(S.weapons[id])S.weapons[id]=true;else delete S.weapons[id];
+    if(w.melee){delete S.ammo[id];return;}
+    let a=S.ammo[id];
+    if(!a||typeof a!=='object')a={mag:0,reserve:0};
+    a.mag=clamp(Math.floor(+a.mag||0),0,w.mag);
+    a.reserve=clamp(Math.floor(+a.reserve||0),0,9999);
+    // keep a slot only for owned guns (or stray live ammo), so a
+    // confiscation really empties the ammo box
+    if(S.weapons[id]||a.mag>0||a.reserve>0)S.ammo[id]=a;
+    else delete S.ammo[id];
+  });
+  Object.keys(S.weapons).forEach(id=>{if(!WEAPONS[id])delete S.weapons[id];});
+  Object.keys(S.ammo).forEach(id=>{if(!WEAPONS[id]||WEAPONS[id].melee)delete S.ammo[id];});
+  if(!S.equippedWeapon||!WEAPONS[S.equippedWeapon]||!S.weapons[S.equippedWeapon])
+    S.equippedWeapon=null;
+}
+function ownedWeaponIds(){ensureWeaponData();return WEAPON_ORDER.filter(id=>S.weapons[id]);}
+function currentWeapon(){ensureWeaponData();return S.equippedWeapon?WEAPONS[S.equippedWeapon]:null;}
+/* simple low-poly weapon, barrel toward +z */
+function makeWeaponMesh(id){
+  const g=new THREE.Group();
+  const dark=0x2b2f36,steel=0x4a5058,wood=0x9a6a35;
+  function cyl(r,len,color,x,y,z){
+    const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,10),mat(color));
+    m.rotation.x=Math.PI/2;m.position.set(x,y,z);m.castShadow=true;g.add(m);return m;
+  }
+  if(id==='bat'){
+    cyl(0.045,1.05,0xc9a06a,0,0,0.42);
+    const tip=new THREE.Mesh(new THREE.SphereGeometry(0.05,8,8),mat(0xc9a06a));
+    tip.position.set(0,0,0.95);g.add(tip);
+    box(0.16,0.05,0.16,wood,0,0,0.02,g);
+    cyl(0.035,0.22,0x6b4a2a,0,0,-0.08);
+  }else if(id==='handgun'){
+    box(0.09,0.13,0.36,dark,0,0.03,0.14,g);
+    box(0.07,0.07,0.12,steel,0,0.05,0.36,g);
+    const grip=box(0.08,0.24,0.11,dark,0,-0.13,0,g);grip.rotation.x=0.25;
+  }else if(id==='shotgun'){
+    cyl(0.035,0.85,steel,0,0.05,0.45);
+    box(0.1,0.12,0.34,wood,0,0,0.42,g);
+    box(0.1,0.16,0.42,dark,0,0,-0.05,g);
+    const stock=box(0.09,0.2,0.34,wood,0,-0.06,-0.38,g);stock.rotation.x=-0.18;
+  }else if(id==='smg'){
+    box(0.1,0.16,0.52,dark,0,0.02,0.12,g);
+    cyl(0.03,0.3,steel,0,0.05,0.5);
+    const mag=box(0.07,0.3,0.1,steel,0,-0.2,0.18,g);mag.rotation.x=0.15;
+    box(0.08,0.1,0.26,dark,0,0,-0.28,g);
+    box(0.05,0.12,0.05,dark,0,0.16,0.3,g);
+  }else if(id==='rifle'||id==='sniper'){
+    const long=id==='sniper';
+    box(0.1,0.15,0.55,dark,0,0,0.05,g);
+    cyl(0.028,long?0.95:0.62,steel,0,0.04,long?0.75:0.58);
+    const mag=box(0.07,0.28,0.11,steel,0,-0.19,0.12,g);mag.rotation.x=0.28;
+    const stock=box(0.09,0.18,0.36,long?wood:dark,0,-0.04,-0.4,g);stock.rotation.x=-0.15;
+    if(long)cyl(0.045,0.3,dark,0,0.17,0.08);
+    else box(0.05,0.1,0.16,dark,0,0.14,0.1,g);
+  }else if(id==='rocket'){
+    cyl(0.115,1.05,0x5a6b46,0,0.06,0.1);
+    const cone=new THREE.Mesh(new THREE.ConeGeometry(0.13,0.34,12),mat(0x8a2f2f));
+    cone.rotation.x=Math.PI/2;cone.position.set(0,0.06,0.78);cone.castShadow=true;g.add(cone);
+    box(0.08,0.2,0.1,dark,0,-0.14,0.25,g);
+    box(0.06,0.12,0.2,dark,0,0.22,0,g);
+    cyl(0.13,0.12,0x44513a,0,0.06,-0.45);
+  }
+  return g;
+}
+/* weapon rides in the right hand: barrel forward when the arm is
+   raised to aim, pointing down at rest */
+function attachWeaponToAvatar(avatarMesh,id){
+  if(!avatarMesh)return null;
+  const u=avatarMesh.userData;
+  if(u.weaponMesh){u.armR.remove(u.weaponMesh);u.weaponMesh=null;}
+  if(!id||!WEAPONS[id])return null;
+  const m=makeWeaponMesh(id);
+  m.position.set(0,-0.54,0.06);
+  m.rotation.x=1.32;
+  u.armR.add(m);
+  u.weaponMesh=m;
+  return m;
+}
+
 /* NPC pedestrians */
 const npcs=[];
 (function makeNPCs(){
@@ -851,26 +999,137 @@ function setCarMeshColor(mesh,color){
   if(!mesh)return;
   (mesh.userData.paintedMats||[mesh.userData.bodyMat]).forEach(m=>{if(m)m.color.setHex(color);});
 }
+/* Traffic lanes (keep-left). The four cross lanes loop around the
+   fountain as a roundabout — driving straight through the centre
+   used to ram the fountain collider and jam every car behind it.
+   Ring lanes sit at z=-26.75 / 27.5: the old -27.3 / 28.3 lines
+   clipped the home/office/gym building corners. */
+const TRAFFIC_LANES=[
+  {axis:'x',fixed:-2.3,dir:1,round:true},{axis:'x',fixed:2.3,dir:-1,round:true},
+  {axis:'z',fixed:2.3,dir:1,round:true},{axis:'z',fixed:-2.3,dir:-1,round:true},
+  {axis:'x',fixed:-26.75,dir:1},{axis:'x',fixed:27.5,dir:-1}
+];
+const TRAFFIC_ROUND_R=5.15;
+function buildTrafficPath(lane){
+  const pts=[];
+  const pushU=u=>{const along=u*lane.dir;
+    if(lane.axis==='x')pts.push([along,lane.fixed]);
+    else pts.push([lane.fixed,along]);};
+  if(lane.round){
+    [-54,-46,-38,-30,-22,-15,-9].forEach(pushU);
+    const half=Math.sqrt(TRAFFIC_ROUND_R*TRAFFIC_ROUND_R-lane.fixed*lane.fixed);
+    const eAlong=-lane.dir*half,xAlong=lane.dir*half;
+    const ex=lane.axis==='x'?eAlong:lane.fixed,ez=lane.axis==='x'?lane.fixed:eAlong;
+    const xx=lane.axis==='x'?xAlong:lane.fixed,xz=lane.axis==='x'?lane.fixed:xAlong;
+    let a0=Math.atan2(ez,ex),a1=Math.atan2(xz,xx);
+    while(a1<=a0)a1+=Math.PI*2; // circulate clockwise (keep-left)
+    const steps=Math.max(6,Math.ceil((a1-a0)/(Math.PI/14)));
+    for(let i=0;i<=steps;i++){
+      const a=a0+(a1-a0)*i/steps;
+      pts.push([Math.cos(a)*TRAFFIC_ROUND_R,Math.sin(a)*TRAFFIC_ROUND_R]);
+    }
+    [9,15,22,30,38,46,54].forEach(pushU);
+  }else{
+    for(let u=-54;u<=54;u+=9)pushU(u);
+  }
+  const cum=[0];
+  for(let i=1;i<pts.length;i++)
+    cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+  return{pts,cum,total:cum[cum.length-1],conflicts:[]};
+}
+const TRAFFIC_PATHS=TRAFFIC_LANES.map(buildTrafficPath);
+/* Crossing points between different lanes (ring road x vertical road),
+   used for yielding. Roundabout merges near the centre are excluded:
+   same-direction following handles those. Computed once at load. */
+(function buildTrafficConflicts(){
+  const conflicts=[];
+  for(let i=0;i<TRAFFIC_PATHS.length;i++)
+  for(let j=i+1;j<TRAFFIC_PATHS.length;j++){
+    const A=TRAFFIC_PATHS[i],B=TRAFFIC_PATHS[j];
+    for(let a=0;a<A.pts.length-1;a++)
+    for(let b=0;b<B.pts.length-1;b++){
+      const p1=A.pts[a],p2=A.pts[a+1],p3=B.pts[b],p4=B.pts[b+1];
+      const d1x=p2[0]-p1[0],d1z=p2[1]-p1[1],d2x=p4[0]-p3[0],d2z=p4[1]-p3[1];
+      const l1=Math.hypot(d1x,d1z),l2=Math.hypot(d2x,d2z);
+      const cross=d1x*d2z-d1z*d2x;
+      if(Math.abs(cross)<0.3*l1*l2)continue; // parallel / merging
+      const ex=p3[0]-p1[0],ez=p3[1]-p1[1];
+      const tt=(ex*d2z-ez*d2x)/cross,uu=(ex*d1z-ez*d1x)/cross;
+      if(tt<0||tt>1||uu<0||uu>1)continue;
+      const x=p1[0]+d1x*tt,z=p1[1]+d1z*tt;
+      if(x*x+z*z<90)continue;
+      let c=null;
+      for(let k=0;k<conflicts.length;k++){
+        const dx=conflicts[k].x-x,dz=conflicts[k].z-z;
+        if(dx*dx+dz*dz<12){c=conflicts[k];break;}
+      }
+      if(!c){c={x,z};conflicts.push(c);}
+      A.conflicts.push({s:A.cum[a]+tt*l1,c});
+      B.conflicts.push({s:B.cum[b]+uu*l2,c});
+    }
+  }
+  TRAFFIC_PATHS.forEach(p=>p.conflicts.sort((a,b)=>a.s-b.s));
+})();
+/* Path queries write into scratch objects: no per-frame allocation. */
+const _tpq={s:0,px:0,pz:0,tx:0,tz:0};
+const _tpq2={s:0,px:0,pz:0,tx:0,tz:0};
+function trafficPathNearest(path,x,z,out){
+  let bestD2=Infinity;
+  for(let i=0;i<path.pts.length-1;i++){
+    const ax=path.pts[i][0],az=path.pts[i][1];
+    const dx=path.pts[i+1][0]-ax,dz=path.pts[i+1][1]-az;
+    const len2=dx*dx+dz*dz;
+    let tt=len2>0?((x-ax)*dx+(z-az)*dz)/len2:0;
+    tt=tt<0?0:tt>1?1:tt;
+    const px=ax+dx*tt,pz=az+dz*tt;
+    const ddx=x-px,ddz=z-pz,d2=ddx*ddx+ddz*ddz;
+    if(d2<bestD2){
+      bestD2=d2;
+      const len=Math.sqrt(len2)||1;
+      out.s=path.cum[i]+tt*len;out.px=px;out.pz=pz;
+      out.tx=dx/len;out.tz=dz/len;
+    }
+  }
+  return out;
+}
+function trafficPathPointAt(path,s,out){
+  s=clamp(s,0,path.total);
+  let i=0;
+  while(i<path.pts.length-2&&path.cum[i+1]<s)i++;
+  const ax=path.pts[i][0],az=path.pts[i][1];
+  const dx=path.pts[i+1][0]-ax,dz=path.pts[i+1][1]-az;
+  const len=Math.hypot(dx,dz)||1;
+  const tt=clamp((s-path.cum[i])/len,0,1);
+  out.s=s;out.px=ax+dx*tt;out.pz=az+dz*tt;
+  out.tx=dx/len;out.tz=dz/len;
+  return out;
+}
 const traffic=[];
 (function makeTraffic(){
-  const lanes=[
-    {axis:'x',fixed:-2.3,dir:1},{axis:'x',fixed:2.3,dir:-1},
-    {axis:'z',fixed:2.3,dir:1},{axis:'z',fixed:-2.3,dir:-1},
-    {axis:'x',fixed:-27.3,dir:1},{axis:'x',fixed:28.3,dir:-1}
-  ];
+  const laneUse=[0,0,0,0,0,0];
   for(let i=0;i<8;i++){
-    const lane=lanes[i%lanes.length];
+    const li=i%TRAFFIC_LANES.length;
+    const lane=TRAFFIC_LANES[li],path=TRAFFIC_PATHS[li];
     const bodyType=pick(['軽','コンパクト','セダン','ミニバン','SUV','ワゴン','バン']);
     const mesh=makeCarMesh(pick([0xd64545,0x2e75b6,0xf2f2f2,0xf2b134,0x3aa655,0x8e5bb5,0x333a45]),bodyType);
-    const along=rand(-48,48),speed=rand(6,9.5);
-    const ry=lane.axis==='x'?(lane.dir>0?Math.PI/2:-Math.PI/2):(lane.dir>0?0:Math.PI);
-    if(lane.axis==='x')mesh.position.set(along,0,lane.fixed);
-    else mesh.position.set(lane.fixed,0,along);
+    // spread same-lane cars to opposite halves so they don't spawn in a pile
+    const nth=laneUse[li]++;
+    const s=nth===0?rand(10,34):rand(path.total-34,path.total-10);
+    trafficPathPointAt(path,s,_tpq);
+    const speed=rand(6,9.5);
+    const ry=Math.atan2(_tpq.tx,_tpq.tz);
+    mesh.position.set(_tpq.px,0,_tpq.pz);
     mesh.rotation.y=ry;
-    traffic.push({mesh,lane,along,speed,baseSpeed:speed,bodyType,ry,ryVel:0,
-      vx:Math.sin(ry)*speed,vz:Math.cos(ry)*speed,
+    traffic.push({mesh,lane,path,_idx:i,
+      along:lane.axis==='x'?_tpq.px:_tpq.pz,
+      speed,baseSpeed:speed,bodyType,ry,ryVel:0,
+      vx:_tpq.tx*speed,vz:_tpq.tz*speed,
       state:'drive',stateT:0,damage:0,honkCooldown:rand(0,2),hitCooldown:0,
-      driverOut:false,driverMesh:null,swerve:0});
+      driverOut:false,driverMesh:null,swerve:0,wrecked:false,
+      _halfLen:(CAR_BODY_DIMS[bodyType]||CAR_BODY_DIMS['セダン']).l/2,
+      _pathS:s,stuckT:0,reverseT:0,_reverseCd:0,_wallCd:0,
+      creepOffset:0,_creepSide:1,
+      _obsGap:999,_obsKind:null,_obsSide:0,_obsSpeed:0,_obsCap:999});
   }
 })();
 function npcFleeFrom(n,fromX,fromZ,duration,speed){
@@ -883,13 +1142,171 @@ function npcFleeFrom(n,fromX,fromZ,duration,speed){
   n.panicX=dx*inv;n.panicZ=dz*inv;
   n.state='panic';n.stateT=duration||2.2;n.speed=speed||3.45;
 }
-function trafficObstacleCheck(t,fx,fz,ox,oz,isPlayer){
+/* Parked player car / delivery van, refreshed into scratch slots so
+   traffic treats them as solid obstacles instead of driving through. */
+const _parkedScratch=[
+  {mesh:null,bodyType:'セダン',halfLen:2.25},
+  {mesh:null,bodyType:'バン',halfLen:2.4}
+];
+let _parkedCount=0;
+function refreshParkedScratch(){
+  _parkedCount=0;
+  if(playerCarMesh&&playerCarMesh.visible&&
+     (!G.inCar||!G.vehicle||G.vehicle.mesh!==playerCarMesh)){
+    const s=_parkedScratch[_parkedCount++];
+    s.mesh=playerCarMesh;
+    s.bodyType=playerCarMesh.userData.bodyType||'セダン';
+    s.halfLen=carDims(s.bodyType).l/2;
+  }
+  if(vanMesh&&vanMesh.visible&&
+     (!G.inCar||!G.vehicle||G.vehicle.mesh!==vanMesh)){
+    const s=_parkedScratch[_parkedCount++];
+    s.mesh=vanMesh;s.bodyType='バン';s.halfLen=carDims('バン').l/2;
+  }
+}
+/* Last-resort recovery / end-of-route recycle: re-enter the lane at a
+   point far from the player (out of view) and clear of other traffic. */
+function respawnTraffic(t,preferStart){
+  const path=t.path;
+  let bestS=3,bestScore=-Infinity,bx=0,bz=0,btx=1,btz=0;
+  for(let k=0;k<16;k++){
+    const s=k===0?3:3+(k/15)*(path.total-6);
+    trafficPathPointAt(path,s,_tpq2);
+    let minTraffic=999;
+    for(let j=0;j<traffic.length;j++){
+      if(traffic[j]===t)continue;
+      const op=traffic[j].mesh.position;
+      const d=Math.hypot(op.x-_tpq2.px,op.z-_tpq2.pz);
+      if(d<minTraffic)minTraffic=d;
+    }
+    if(minTraffic<8.5)continue;
+    const playerDist=G.scene==='town'?
+      Math.hypot(G.pos.x-_tpq2.px,G.pos.z-_tpq2.pz):60;
+    let score=Math.min(playerDist,55)+Math.min(minTraffic,20)*0.2;
+    if(preferStart&&k===0)score+=16;
+    if(score>bestScore){
+      bestScore=score;bestS=s;
+      bx=_tpq2.px;bz=_tpq2.pz;btx=_tpq2.tx;btz=_tpq2.tz;
+    }
+  }
+  if(bestScore===-Infinity){
+    trafficPathPointAt(path,3,_tpq2);
+    bestS=3;bx=_tpq2.px;bz=_tpq2.pz;btx=_tpq2.tx;btz=_tpq2.tz;
+  }
+  t.mesh.position.set(bx,0,bz);
+  t.ry=Math.atan2(btx,btz);t.ryVel=0;t.mesh.rotation.y=t.ry;
+  t.vx=btx*t.baseSpeed*0.75;t.vz=btz*t.baseSpeed*0.75;
+  t.state='drive';t.stateT=0;t.driverOut=false;t.damage=0;
+  t.wrecked=false;
+  if(t._origColor!=null)setCarMeshColor(t.mesh,t._origColor);
+  t.stuckT=0;t.reverseT=0;t.creepOffset=0;t.swerve=0;t._pathS=bestS;
+  t.along=t.lane.axis==='x'?bx:bz;
+  if(t.driverMesh)t.driverMesh.visible=false;
+}
+/* Obstacle in the path corridor ahead. (fx,fz) is the path tangent,
+   so braking stays correct even if the car was spun around. Gap is
+   bumper-to-bumper; only the nearest obstacle is kept. A car crossing
+   the corridor sideways only caps speed enough to let it clear. */
+function trafficObstacleCheck(t,fx,fz,ox,oz,kind,ovx,ovz,oHalf){
   const p=t.mesh.position;
   const dx=ox-p.x,dz=oz-p.z;
   const ahead=dx*fx+dz*fz;
-  if(ahead<1.8||ahead>10)return;
-  const side=Math.abs(dx*fz-dz*fx);
-  if(side<1.75&&ahead<t._obsD){t._obsD=ahead;t._obsPlayer=!!isPlayer;}
+  if(ahead<-0.5||ahead>14)return;
+  const side=dx*(-fz)+dz*fx; // + = obstacle to my right
+  const corridor=(kind==='car'||kind==='parked')?1.72:1.38;
+  if(side>corridor||side<-corridor)return;
+  const gap=ahead-(t._halfLen+oHalf);
+  if(gap>10)return;
+  if(kind==='car'){
+    const obsSpeed=ovx*fx+ovz*fz;
+    const obsLat=ovx*(-fz)+ovz*fx;
+    if(gap>1.2&&Math.abs(obsLat)>2&&Math.abs(obsSpeed)<2.5){
+      // crossing traffic: slow just enough to arrive after it clears
+      const exitDist=obsLat>0?corridor-side:corridor+side;
+      const clearT=exitDist/Math.abs(obsLat);
+      if(clearT<1.4){
+        const cap=clamp(gap/Math.max(0.35,clearT+0.3),0,t.baseSpeed);
+        if(cap<t._obsCap)t._obsCap=cap;
+        return;
+      }
+    }
+  }
+  if(gap<t._obsGap){
+    t._obsGap=gap;t._obsKind=kind;t._obsSide=side;
+    t._obsSpeed=ovx*fx+ovz*fz;
+  }
+}
+/* Yield before a crossing point if another car is in it, or is
+   approaching it closer than me (ties: lower index goes first).
+   Once inside the crossing (d<2.6) never stop in the middle. */
+function trafficYieldCap(t,s){
+  const confs=t.path.conflicts;
+  for(let i=0;i<confs.length;i++){
+    const d=confs[i].s-s;
+    if(d<2.6||d>9.5)continue;
+    const c=confs[i].c;
+    const cap=clamp((d-3.6)*1.25,0,t.baseSpeed);
+    for(let j=0;j<traffic.length;j++){
+      const o=traffic[j];
+      if(o===t||o.lane===t.lane)continue;
+      const op=o.mesh.position;
+      const dx=op.x-c.x,dz=op.z-c.z;
+      if(dx*dx+dz*dz<21)return cap; // someone is in the crossing
+      const oc=o.path.conflicts;
+      for(let k=0;k<oc.length;k++){
+        if(oc[k].c!==c)continue;
+        const od=oc[k].s-o._pathS;
+        if(od>2.6&&od<9.5&&(od<d-1||(Math.abs(od-d)<=1&&o._idx<t._idx)))
+          return cap;
+      }
+    }
+    for(let j=0;j<WANTED.police.length;j++){
+      const p=WANTED.police[j];
+      if(!p.active)continue;
+      const dx=p.mesh.position.x-c.x,dz=p.mesh.position.z-c.z;
+      if(dx*dx+dz*dz<25)return cap; // let police through
+    }
+  }
+  return 999;
+}
+/* Is there room to reverse a little? (queue behind = no) */
+function trafficSpaceBehind(t,fx,fz){
+  const p=t.mesh.position;
+  const rx=-fz,rz=fx;
+  for(let j=0;j<traffic.length;j++){
+    if(traffic[j]===t)continue;
+    const op=traffic[j].mesh.position;
+    const dx=op.x-p.x,dz=op.z-p.z;
+    const behind=-(dx*fx+dz*fz),side=Math.abs(dx*rx+dz*rz);
+    if(behind>0&&behind<5.4&&side<1.8)return false;
+  }
+  for(let j=0;j<WANTED.police.length;j++){
+    const pp=WANTED.police[j];
+    if(!pp.active)continue;
+    const dx=pp.mesh.position.x-p.x,dz=pp.mesh.position.z-p.z;
+    if(-(dx*fx+dz*fz)>0&&-(dx*fx+dz*fz)<5.4&&Math.abs(dx*rx+dz*rz)<1.8)
+      return false;
+  }
+  refreshParkedScratch();
+  for(let j=0;j<_parkedCount;j++){
+    const op=_parkedScratch[j].mesh.position;
+    const dx=op.x-p.x,dz=op.z-p.z;
+    if(-(dx*fx+dz*fz)>0&&-(dx*fx+dz*fz)<5.4&&Math.abs(dx*rx+dz*rz)<1.8)
+      return false;
+  }
+  for(let j=0;j<npcs.length;j++){
+    const np=npcs[j].mesh.position;
+    const dx=np.x-p.x,dz=np.z-p.z;
+    if(dx*dx+dz*dz>16)continue;
+    if(-(dx*fx+dz*fz)>0&&-(dx*fx+dz*fz)<3.8&&Math.abs(dx*rx+dz*rz)<1.5)
+      return false;
+  }
+  if(G.scene==='town'){
+    const dx=G.pos.x-p.x,dz=G.pos.z-p.z;
+    if(-(dx*fx+dz*fz)>0&&-(dx*fx+dz*fz)<4.2&&Math.abs(dx*rx+dz*rz)<1.6)
+      return false;
+  }
+  return true;
 }
 function updateNPCs(dt){
   for(let i=0;i<npcs.length;i++){
@@ -979,84 +1396,208 @@ function updateNPCs(dt){
     animateAvatar(n.mesh,dt,n.speed,null,0);
   }
 
+  /* ---- traffic cars: follow lane paths, brake gradually for the
+     nearest obstacle in the corridor, yield at crossings, and recover
+     from any jam (creep around -> reverse & retry -> respawn far away).
+     Braking runs even while the player is indoors, so cars never
+     pile up unseen. ---- */
+  let playerObsKind=null,playerObsVx=0,playerObsVz=0,playerObsHalf=0.42;
+  if(G.scene==='town'){
+    if(G.inCar&&G.vehicle){
+      playerObsKind='car';
+      playerObsVx=Math.sin(G.vehicle.ry)*G.vehicle.speed+(G.vehicle.impulseVx||0);
+      playerObsVz=Math.cos(G.vehicle.ry)*G.vehicle.speed+(G.vehicle.impulseVz||0);
+      playerObsHalf=carDims(currentVehicleSpec().body).l/2;
+    }else if(!G.knock)playerObsKind='player';
+  }
+  refreshParkedScratch();
   for(let i=0;i<traffic.length;i++){
     const t=traffic[i],p=t.mesh.position;
     if(t.hitCooldown>0)t.hitCooldown-=dt;
     if(t.honkCooldown>0)t.honkCooldown-=dt;
+    if(t._reverseCd>0)t._reverseCd-=dt;
+    if(t._wallCd>0)t._wallCd-=dt;
     if(t.stateT>0)t.stateT-=dt;
     if((t.state==='stopped'||t.state==='angry')&&t.stateT<=0){
       t.state='drive';t.driverOut=false;
       if(t.driverMesh)t.driverMesh.visible=false;
     }
-    let targetSpeed=(t.state==='stopped'||t.state==='angry')?0:t.baseSpeed;
-    // brake / honk for obstacles in the lane ahead (cheap forward check)
-    if(targetSpeed>0&&G.scene==='town'){
-      const fx=Math.sin(t.ry),fz=Math.cos(t.ry);
-      t._obsD=999;t._obsPlayer=false;
-      trafficObstacleCheck(t,fx,fz,G.pos.x,G.pos.z,true);
+    if(t.state==='wrecked'&&t.stateT<=0){
+      respawnTraffic(t,false); // burnt wreck is cleared away
+      continue;
+    }
+    // where am I on my lane path? (nearest point = reroute target
+    // after being knocked off the lane)
+    trafficPathNearest(t.path,p.x,p.z,_tpq);
+    const pathS=_tpq.s,tx=_tpq.tx,tz=_tpq.tz;
+    const rx=-tz,rz=tx; // right-hand side of travel direction
+    const latErr=(_tpq.px-p.x)*rx+(_tpq.pz-p.z)*rz; // + = path is to my right
+    t._pathS=pathS;
+    if(pathS>t.path.total-2.5&&t.state==='drive'){
+      respawnTraffic(t,true); // end of route: re-enter far from player
+      continue;
+    }
+    const speedNow0=Math.hypot(t.vx,t.vz);
+    const forwardSpeed=t.vx*tx+t.vz*tz;
+    let targetSpeed=(t.state==='stopped'||t.state==='angry'||t.state==='wrecked')?0:t.baseSpeed;
+    if(t.lane.round&&p.x*p.x+p.z*p.z<121)
+      targetSpeed=Math.min(targetSpeed,5.4); // slow for the roundabout
+    if(Math.abs(latErr)>3)
+      targetSpeed=Math.min(targetSpeed,4.6); // returning to the lane
+    // obstacles in the corridor ahead
+    t._obsGap=999;t._obsKind=null;t._obsSide=0;t._obsSpeed=0;t._obsCap=999;
+    if(t.state==='drive'){
+      if(playerObsKind)
+        trafficObstacleCheck(t,tx,tz,G.pos.x,G.pos.z,playerObsKind,
+          playerObsVx,playerObsVz,playerObsHalf);
+      if(G.scene==='town')for(const id in remotePlayers){
+        const rp=remotePlayers[id];
+        if(rp.scene!=='town')continue;
+        if(rp.inCar&&rp.carMesh)
+          trafficObstacleCheck(t,tx,tz,rp.pos.x,rp.pos.z,'car',
+            rp.velX||0,rp.velZ||0,
+            carDims(rp.carMesh.userData.bodyType||'セダン').l/2);
+        else if(!rp.inCar)
+          trafficObstacleCheck(t,tx,tz,rp.pos.x,rp.pos.z,'player',0,0,0.42);
+      }
       for(let j=0;j<npcs.length;j++){
-        const np=npcs[j].mesh.position;
-        if(Math.abs(np.x-p.x)<11&&Math.abs(np.z-p.z)<11)
-          trafficObstacleCheck(t,fx,fz,np.x,np.z,false);
+        const n=npcs[j];
+        if(n.state==='airborne')continue;
+        const np=n.mesh.position;
+        if(Math.abs(np.x-p.x)<14&&Math.abs(np.z-p.z)<14)
+          trafficObstacleCheck(t,tx,tz,np.x,np.z,'ped',0,0,0.42);
       }
       for(let j=0;j<traffic.length;j++){
         if(j===i)continue;
-        const op=traffic[j].mesh.position;
-        if(Math.abs(op.x-p.x)<11&&Math.abs(op.z-p.z)<11)
-          trafficObstacleCheck(t,fx,fz,op.x,op.z,false);
+        const o=traffic[j],op=o.mesh.position;
+        if(Math.abs(op.x-p.x)<15&&Math.abs(op.z-p.z)<15)
+          trafficObstacleCheck(t,tx,tz,op.x,op.z,'car',o.vx,o.vz,o._halfLen);
       }
-      if(t._obsD<9){
-        targetSpeed*=clamp((t._obsD-3.2)/5.8,0,1);
-        if(t._obsD<6.2&&t.honkCooldown<=0){
-          t.honkCooldown=rand(1.6,3.2);
-          if(dist2d(p.x,p.z,G.pos.x,G.pos.z)<34)sfx.honk();
-          if(t._obsPlayer&&Math.random()<0.45)t.swerve=rand(-1,1)>0?1.25:-1.25;
-        }
+      for(let j=0;j<WANTED.police.length;j++){
+        const pp=WANTED.police[j];
+        if(!pp.active)continue;
+        const op=pp.mesh.position;
+        if(Math.abs(op.x-p.x)<15&&Math.abs(op.z-p.z)<15)
+          trafficObstacleCheck(t,tx,tz,op.x,op.z,'car',pp.vx,pp.vz,2.25);
+      }
+      for(let j=0;j<_parkedCount;j++){
+        const pk=_parkedScratch[j],op=pk.mesh.position;
+        if(Math.abs(op.x-p.x)<15&&Math.abs(op.z-p.z)<15)
+          trafficObstacleCheck(t,tx,tz,op.x,op.z,'parked',0,0,pk.halfLen);
+      }
+      // gradual braking: match a moving leader, stop with a gap
+      if(t._obsKind==='car')
+        targetSpeed=Math.min(targetSpeed,
+          clamp(t._obsSpeed+(t._obsGap-2.0)*1.15,0,t.baseSpeed));
+      else if(t._obsKind==='parked')
+        targetSpeed=Math.min(targetSpeed,
+          clamp((t._obsGap-1.4)*1.3,0,t.baseSpeed));
+      else if(t._obsKind)
+        targetSpeed=Math.min(targetSpeed,
+          clamp((t._obsGap-1.05)*1.55,0,t.baseSpeed));
+      if(t._obsCap<targetSpeed)targetSpeed=t._obsCap;
+      const yieldCap=trafficYieldCap(t,pathS);
+      if(yieldCap<targetSpeed)targetSpeed=yieldCap;
+      if(t._obsGap<3.6&&t.honkCooldown<=0){
+        t.honkCooldown=rand(1.8,3.4);
+        if(G.scene==='town'&&dist2d(p.x,p.z,G.pos.x,G.pos.z)<34)sfx.honk();
       }
     }
-    t.swerve*=Math.max(0,1-dt*1.8);
+    /* stuck detection & escalating recovery. Forward progress along
+       the path is what counts, so reversing doesn't reset the timer. */
+    let creeping=false,reversing=false;
+    if(t.state==='drive'){
+      if(forwardSpeed<0.4)t.stuckT+=dt;else t.stuckT=0;
+      if(t.stuckT>13.5||(Math.abs(latErr)>6.5&&t.stuckT>9)){
+        respawnTraffic(t,false); // hopeless: re-enter out of view
+        continue;
+      }
+      if(t.reverseT>0){t.reverseT-=dt;reversing=true;}
+      else if(t.stuckT>6.2&&t._reverseCd<=0){
+        if(trafficSpaceBehind(t,tx,tz)){
+          t.reverseT=1.15;t._reverseCd=5;reversing=true;
+          t._creepSide=-t._creepSide; // try the other side next
+        }else t._reverseCd=1.2; // boxed in: wait, then re-check
+      }
+      if(!reversing){
+        const k=t._obsKind;
+        const waitLimit=(k==='ped'||k==='player')?2.6:3.2;
+        if(t.stuckT>waitLimit&&k!=='car'&&(!k||t._obsGap>0.55))
+          creeping=true; // creep around a person / parked car / wall
+        else if(k==='car'&&t.stuckT>9&&t._obsGap>1.0&&
+                Math.abs(t._obsSpeed)<0.3)
+          creeping=true; // leader dead-stopped for ages: squeeze past
+      }
+    }else t.stuckT=0;
+    if(creeping){
+      // choose the side away from the obstacle (overtake on the right
+      // when it is centred), but never toward the fountain
+      let side=t._obsKind?(t._obsSide>0.35?-1:1):t._creepSide;
+      const dCenter=Math.hypot(p.x,p.z);
+      if(dCenter<10&&dCenter>0.1){
+        const outward=(rx*side)*p.x/dCenter+(rz*side)*p.z/dCenter;
+        if(outward<0)side=-side;
+      }
+      t._creepSide=side;
+      const want=side*2.5;
+      const step=2.4*dt;
+      t.creepOffset+=clamp(want-t.creepOffset,-step,step);
+    }else if(t.creepOffset!==0){
+      const step=1.7*dt;
+      t.creepOffset-=clamp(t.creepOffset,-step,step);
+    }
+    // desired velocity: along the path (tangent a little ahead, so
+    // curves are anticipated) plus lateral correction back to the lane
+    trafficPathPointAt(t.path,pathS+clamp(speedNow0*0.55,2.5,5),_tpq2);
+    const atx=_tpq2.tx,atz=_tpq2.tz,arx=-atz,arz=atx;
     let desiredVx,desiredVz;
-    if(t.lane.axis==='x'){
-      desiredVx=t.lane.dir*targetSpeed;
-      desiredVz=clamp((t.lane.fixed+t.swerve-p.z)*1.7,-3.2,3.2);
+    if(reversing){
+      desiredVx=-tx*2.1+rx*t._creepSide*1.7;
+      desiredVz=-tz*2.1+rz*t._creepSide*1.7;
     }else{
-      desiredVz=t.lane.dir*targetSpeed;
-      desiredVx=clamp((t.lane.fixed+t.swerve-p.x)*1.7,-3.2,3.2);
+      let fwd=targetSpeed;
+      if(creeping)fwd=Math.max(fwd,1.3);
+      let latVel=clamp((latErr+t.creepOffset)*(creeping?0.95:0.62),-3.1,3.1);
+      if(fwd===0)latVel=clamp(latVel,-1.2,1.2);
+      if(t.state==='stopped'||t.state==='angry'||t.state==='wrecked'){fwd=0;latVel=0;}
+      desiredVx=atx*fwd+arx*latVel;
+      desiredVz=atz*fwd+arz*latVel;
     }
-    if(targetSpeed===0){desiredVx=0;desiredVz=0;}
-    // accelerate / brake toward desired velocity (impulses decay naturally)
+    // accelerate / brake toward desired velocity (impulses decay)
     let dvx=desiredVx-t.vx,dvz=desiredVz-t.vz;
-    const dv=Math.hypot(dvx,dvz),maxDv=(targetSpeed===0?13:7.5)*dt;
+    const dv=Math.hypot(dvx,dvz);
+    const desiredMag=Math.hypot(desiredVx,desiredVz);
+    const maxDv=((t.state==='stopped'||t.state==='angry'||t.state==='wrecked')?13:
+      desiredMag<speedNow0?11:6.5)*dt;
     if(dv>maxDv&&dv>0.001){dvx*=maxDv/dv;dvz*=maxDv/dv;}
     t.vx+=dvx;t.vz+=dvz;
     p.x+=t.vx*dt;p.z+=t.vz*dt;
-    // buildings / props are solid for traffic too
+    // buildings are solid: slide along them instead of bouncing
+    // across the road into oncoming traffic
     const hit=collideCarBody(p,t.ry,carDims(t.bodyType));
     if(hit&&hit.depth>0.02){
       const vn=t.vx*hit.nx+t.vz*hit.nz;
       if(vn<0){
-        t.vx-=hit.nx*vn*1.35;t.vz-=hit.nz*vn*1.35;
-        t.vx*=0.72;t.vz*=0.72;
-        if(-vn>3.5){t.damage=clamp(t.damage+(-vn)*1.4,0,100);t.state='stopped';t.stateT=Math.max(t.stateT,1.4);}
+        t.vx-=hit.nx*vn;t.vz-=hit.nz*vn;
+        t.vx*=0.92;t.vz*=0.92;
+        if(-vn>4.2){
+          t.damage=clamp(t.damage+(-vn)*1.4,0,100);
+          if(t.state==='drive'&&t._wallCd<=0){
+            t.state='stopped';t.stateT=1.1;t._wallCd=4;
+          }
+        }
       }
     }
     p.x=clamp(p.x,-55,55);p.z=clamp(p.z,-55,58);
     t.along=t.lane.axis==='x'?p.x:p.z;
-    if(t.along>54||t.along<-54){
-      // recycle to the other end only when roughly back in lane
-      const lateral=t.lane.axis==='x'?Math.abs(p.z-t.lane.fixed):Math.abs(p.x-t.lane.fixed);
-      if(lateral<3&&t.state==='drive'){
-        t.along=t.along>54?-54:54;
-        if(t.lane.axis==='x')p.x=t.along;else p.z=t.along;
-        t.damage=0;
-      }
-    }
     const speedNow=Math.hypot(t.vx,t.vz);
-    const laneRy=t.lane.axis==='x'?(t.lane.dir>0?Math.PI/2:-Math.PI/2):(t.lane.dir>0?0:Math.PI);
+    // heading: align with travel, or with the lane while recovering
+    // from a spin so the car doesn't drive sideways into walls
     t.ry+=t.ryVel*dt;
     t.ryVel*=Math.max(0,1-dt*3.2);
-    const desiredRy=speedNow>1.2?Math.atan2(t.vx,t.vz):laneRy;
-    t.ry=angleLerp(t.ry,desiredRy,dt*(speedNow>1.2?2.2:1.1));
+    const desiredRy=reversing?Math.atan2(tx,tz):
+      speedNow>2.5?Math.atan2(t.vx,t.vz):Math.atan2(tx,tz);
+    t.ry=angleLerp(t.ry,desiredRy,dt*(speedNow>2.5?2.4:3.2));
     t.mesh.rotation.y=t.ry;
     t.speed=speedNow;
     if(t.driverMesh){
@@ -1285,12 +1826,12 @@ function makePoliceCar(){
   label.position.y=2.45;mesh.add(label);
   mesh.visible=false;
   return{mesh,bodyType:'セダン',ry:0,ryVel:0,vx:0,vz:0,damage:0,
-    active:false,hitCooldown:0,honkCooldown:0,state:'chase',stateT:0,
-    redMat,blueMat,flashT:rand(0,1)};
+    active:false,hitCooldown:0,honkCooldown:0,state:'chase',stateT:0,shootCd:1.2,
+    _stuckT:0,redMat,blueMat,flashT:rand(0,1)};
 }
 const POLICE_SPAWNS=[
-  [-46,2.3],[46,-2.3],[2.3,-46],[-2.3,42],[-46,-27.3],[46,-27.3],
-  [-25,-46],[26,42],[-46,28.3],[46,28.3],[26,-46],[-25,42]
+  [-46,2.3],[46,-2.3],[2.3,-46],[-2.3,42],[-46,-26.75],[46,-26.75],
+  [-25,-46],[26,42],[-46,27.5],[46,27.5],[26,-46],[-25,42]
 ];
 function spawnPolice(){
   let p=null;
@@ -1311,13 +1852,19 @@ function spawnPolice(){
   p.ry=Math.atan2(WANTED.lastTownX-best[0],WANTED.lastTownZ-best[1]);
   p.mesh.rotation.y=p.ry;
   p.vx=Math.sin(p.ry)*7;p.vz=Math.cos(p.ry)*7;
-  p.ryVel=0;p.damage=0;p.active=true;p.mesh.visible=true;
+  p.ryVel=0;p.damage=0;p.active=true;p.mesh.visible=true;p.shootCd=rand(0.8,1.6);
 }
 function caughtByPolice(){
   const fine=Math.min(30000,4000+WANTED.level*5000+Math.round(WANTED.heat*2000));
   const wasVan=G.inCar&&G.vehicle&&G.vehicle.kind==='van';
   if(G.inCar)exitVehicle();
   if(wasVan)parkVan();
+  const hadWeapons=ownedWeaponIds().length>0;
+  if(hadWeapons){ // GTA-style: weapons and ammo are confiscated
+    S.weapons={};S.ammo={};S.equippedWeapon=null;
+    WPN.reloading=null;WPN.fireHeld=false;
+    refreshPlayerWeaponMesh();updateWeaponHud(true);
+  }
   clearWanted(false);
   WANTED.caughtCooldown=6;
   S.money-=fine;
@@ -1334,7 +1881,8 @@ function caughtByPolice(){
   spawnPlayerCar('home');
   advanceTime(60);
   saveGame();updateHUD();updateCarHud();sendPresenceSoon();
-  toast('🚓 捕まった…罰金 '+yen(fine)+' を払って、自宅前に戻された',5200);
+  toast('🚓 捕まった…罰金 '+yen(fine)+' を払って、自宅前に戻された'+
+    (hadWeapons?'。武器と弾は全部没収された':'') ,5200);
   sfx.bad();
 }
 function updatePolice(dt){
@@ -1385,6 +1933,16 @@ function updatePolice(dt){
     const dist=Math.hypot(dx,dz);
     // steer around buildings: probe ahead, veer sideways if blocked
     const speedNow=Math.hypot(p.vx,p.vz);
+    // wedged far from the player (building / traffic pile): re-enter
+    // from a spawn point instead of blocking the road forever
+    if(G.scene==='town'&&speedNow<0.6&&dist>14){
+      p._stuckT=(p._stuckT||0)+dt;
+      if(p._stuckT>6){
+        p._stuckT=0;p.active=false;p.mesh.visible=false;
+        spawnPolice();
+        continue;
+      }
+    }else p._stuckT=0;
     if(speedNow>2){
       const probeX=pos.x+p.vx/speedNow*4.2,probeZ=pos.z+p.vz/speedNow*4.2;
       for(let j=0;j<townColliders.length;j++){
@@ -1397,9 +1955,28 @@ function updatePolice(dt){
         }
       }
     }
+    // don't ram straight through traffic: veer around the car ahead
+    // and cap speed until clear, so police don't create pile-ups
+    let trafficCap=999;
+    if(speedNow>1){
+      const fx=p.vx/speedNow,fz=p.vz/speedNow,rx=-fz,rz=fx;
+      for(let j=0;j<traffic.length;j++){
+        const tp=traffic[j].mesh.position;
+        const ddx=tp.x-pos.x,ddz=tp.z-pos.z;
+        const ahead=ddx*fx+ddz*fz;
+        if(ahead<0||ahead>7)continue;
+        const side=ddx*rx+ddz*rz;
+        if(side>1.8||side<-1.8)continue;
+        const away=side>0?-1:1;
+        dx+=rx*away*dist*0.55;dz+=rz*away*dist*0.55;
+        trafficCap=Math.min(trafficCap,Math.max(4.5,ahead*1.6));
+        break;
+      }
+    }
     const dl=Math.max(0.001,Math.hypot(dx,dz));
-    const wantSpeed=G.scene!=='town'?0:
+    let wantSpeed=G.scene!=='town'?0:
       dist<4.2?clamp(dist*1.5,0,5):maxSpeed;
+    if(trafficCap<wantSpeed)wantSpeed=trafficCap;
     const desiredVx=dx/dl*wantSpeed,desiredVz=dz/dl*wantSpeed;
     let dvx=desiredVx-p.vx,dvz=desiredVz-p.vz;
     const dv=Math.hypot(dvx,dvz),maxDv=10.5*dt;
@@ -1410,8 +1987,8 @@ function updatePolice(dt){
     if(hit&&hit.depth>0.02){
       const vn=p.vx*hit.nx+p.vz*hit.nz;
       if(vn<0){
-        p.vx-=hit.nx*vn*1.3;p.vz-=hit.nz*vn*1.3;
-        p.vx*=0.75;p.vz*=0.75;
+        p.vx-=hit.nx*vn*1.08;p.vz-=hit.nz*vn*1.08; // slide, don't bounce
+        p.vx*=0.8;p.vz*=0.8;
         if(-vn>4)p.damage=clamp(p.damage+(-vn)*1.2,0,100);
       }
     }
@@ -1432,6 +2009,12 @@ function updatePolice(dt){
           p.vx*=0.82;p.vz*=0.82;
         }
       }
+    }
+    // ★3: police shoot back (stamina / car damage only, non-graphic)
+    p.shootCd=(p.shootCd||0)-dt;
+    if(WANTED.level>=3&&G.scene==='town'&&p.shootCd<=0&&dist>8&&dist<27){
+      p.shootCd=rand(1.15,1.8);
+      policeShoot(p,dist);
     }
   }
   resolveVehiclePairs(dt);
@@ -1697,6 +2280,860 @@ function updatePlayerKnock(dt){
   return true;
 }
 
+/* ============================================================
+   Weapons: firing, effects, damage, shop, HUD
+   Hitscan (rocket = projectile), non-graphic knockdowns,
+   wanted integration, PeerJS shot/hit events.
+   ============================================================ */
+const WPN={cooldown:0,reloading:null,reloadT:0,fireHeld:false,swingT:0,aimT:0,recoil:0,
+  crimeShotT:-99,hitCrimeT:-99,policeToastT:-99,saveT:0,hudCache:'',
+  mouseX:0,mouseY:0,mouseAimAt:-99,mousePressAt:0,mousePressX:0,mousePressY:0,
+  mouseHeld:false,mouseFiring:false,lastHit:null};
+const _aim={dx:0,dz:1};
+const _mv=new THREE.Vector3();
+function canUseWeapon(){
+  return G.started&&!G.inCar&&!G.job&&!G.busy&&!G.knock&&!G.placement&&
+    !panelOpen()&&!typing()&&!!currentWeapon();
+}
+function refreshPlayerWeaponMesh(){
+  const mesh=playerMeshHolder.mesh;if(!mesh)return;
+  attachWeaponToAvatar(mesh,S.equippedWeapon||null);
+  if(mesh.userData.weaponMesh)
+    mesh.userData.weaponMesh.visible=!G.job&&!G.inCar;
+}
+function equipWeapon(id,announce){
+  ensureWeaponData();
+  if(id&&!S.weapons[id])return false;
+  S.equippedWeapon=id||null;
+  WPN.reloading=null;WPN.reloadT=0;
+  WPN.cooldown=Math.max(WPN.cooldown,0.18);
+  refreshPlayerWeaponMesh();
+  updateWeaponHud(true);
+  sendPresenceSoon();saveGame();
+  if(announce){
+    if(id)toast(WEAPONS[id].icon+' '+WEAPONS[id].name+'を構えた');
+    else toast('武器をしまった');
+    beep(620,.06);
+  }
+  return true;
+}
+function cycleWeapon(dir){
+  const list=[null].concat(ownedWeaponIds());
+  if(list.length<2){toast('武器を持っていない。街の南の武器屋へ行こう');return;}
+  let idx=list.indexOf(S.equippedWeapon||null);
+  if(idx<0)idx=0;
+  idx=(idx+(dir||1)+list.length)%list.length;
+  equipWeapon(list[idx],true);
+}
+function startReload(){
+  const w=currentWeapon();
+  if(!w||w.melee||WPN.reloading)return false;
+  ensureWeaponData();
+  const a=S.ammo[w.id];
+  if(a.mag>=w.mag||a.reserve<=0)return false;
+  WPN.reloading=w.id;WPN.reloadT=w.reload;
+  beep(980,.05,'square',.04);setTimeout(()=>beep(720,.05,'square',.04),140);
+  updateWeaponHud(true);
+  return true;
+}
+/* ---------- weapon sounds (WebAudio noise) ---------- */
+let noiseBuf=null;
+function noiseBurst(dur,vol,freq){
+  try{
+    if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==='suspended')AC.resume();
+    if(!noiseBuf){
+      noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);
+      const d=noiseBuf.getChannelData(0);
+      for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    }
+    const src=AC.createBufferSource();src.buffer=noiseBuf;src.loop=true;
+    const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=freq||1600;
+    const g=AC.createGain();
+    g.gain.setValueAtTime(vol,AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001,AC.currentTime+dur);
+    src.connect(f);f.connect(g);g.connect(AC.destination);
+    src.start();src.stop(AC.currentTime+dur+0.02);
+  }catch(e){}
+}
+function gunshotSound(w,dist){
+  const v=clamp(1-(dist||0)/58,0,1);
+  if(v<=0.03)return;
+  if(w.id==='shotgun'){noiseBurst(0.32,0.65*v,850);beep(95,0.22,'triangle',0.22*v);}
+  else if(w.id==='sniper'){noiseBurst(0.5,0.7*v,650);beep(70,0.4,'triangle',0.25*v);}
+  else if(w.id==='rocket'){noiseBurst(0.55,0.5*v,520);}
+  else if(w.id==='smg'){noiseBurst(0.09,0.34*v,2100);}
+  else if(w.id==='rifle'){noiseBurst(0.16,0.48*v,1500);beep(120,0.1,'square',0.1*v);}
+  else if(w.melee){noiseBurst(0.16,0.16*v,620);}
+  else{noiseBurst(0.14,0.5*v,1900);beep(150,0.08,'square',0.12*v);}
+}
+function explosionSound(dist){
+  const v=clamp(1-(dist||0)/80,0,1);
+  if(v<=0.03)return;
+  noiseBurst(0.85,0.9*v,240);beep(46,0.75,'sine',0.5*v);
+}
+/* ---------- pooled effects: tracers / muzzle flash / explosions ---------- */
+function makeGlowTexture(inner,outer){
+  const c=document.createElement('canvas');c.width=c.height=96;
+  const x=c.getContext('2d');
+  const grad=x.createRadialGradient(48,48,3,48,48,47);
+  grad.addColorStop(0,inner);grad.addColorStop(0.45,outer);
+  grad.addColorStop(1,'rgba(0,0,0,0)');
+  x.fillStyle=grad;x.fillRect(0,0,96,96);
+  return new THREE.CanvasTexture(c);
+}
+const tracerPool=[];let tracerCursor=0;
+(function makeTracers(){
+  const geo=new THREE.BoxGeometry(0.035,0.035,1);
+  for(let i=0;i<26;i++){
+    const m=new THREE.Mesh(geo,
+      new THREE.MeshBasicMaterial({color:0xffe28a,transparent:true,opacity:0}));
+    m.visible=false;m.renderOrder=16;scene.add(m);
+    tracerPool.push({mesh:m,life:0});
+  }
+})();
+function spawnTracer(ox,oy,oz,ex,ey,ez){
+  const t=tracerPool[tracerCursor];tracerCursor=(tracerCursor+1)%tracerPool.length;
+  const dx=ex-ox,dy=ey-oy,dz=ez-oz;
+  const len=Math.max(0.1,Math.hypot(dx,dy,dz));
+  t.mesh.position.set(ox+dx/2,oy+dy/2,oz+dz/2);
+  t.mesh.scale.set(1,1,len);
+  _mv.set(ex,ey,ez);t.mesh.lookAt(_mv);
+  t.mesh.material.opacity=0.95;t.mesh.visible=true;t.life=0.075;
+}
+const flashPool=[];let flashCursor=0;
+(function makeFlashes(){
+  const tex=makeGlowTexture('rgba(255,246,190,1)','rgba(255,150,40,0.75)');
+  for(let i=0;i<8;i++){
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial(
+      {map:tex,transparent:true,opacity:0,depthWrite:false}));
+    sp.visible=false;sp.renderOrder=17;scene.add(sp);
+    flashPool.push({sp,life:0});
+  }
+})();
+function spawnMuzzleFlash(x,y,z,big){
+  const f=flashPool[flashCursor];flashCursor=(flashCursor+1)%flashPool.length;
+  f.sp.position.set(x,y,z);
+  const s=big?1.5:0.85;f.sp.scale.set(s,s,1);
+  f.sp.material.opacity=1;f.sp.visible=true;f.life=0.055;
+}
+const explosionPool=[];let explosionCursor=0;
+(function makeExplosions(){
+  const tex=makeGlowTexture('rgba(255,240,200,1)','rgba(255,90,20,0.8)');
+  for(let i=0;i<6;i++){
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial(
+      {map:tex,transparent:true,opacity:0,depthWrite:false}));
+    sp.visible=false;sp.renderOrder=18;scene.add(sp);
+    explosionPool.push({sp,life:0,max:0.55,big:1});
+  }
+})();
+function spawnExplosion(x,z,big){
+  const e=explosionPool[explosionCursor];
+  explosionCursor=(explosionCursor+1)%explosionPool.length;
+  e.sp.position.set(x,1.15,z);e.big=big?1.6:1;
+  e.sp.scale.set(1.6*e.big,1.6*e.big,1);
+  e.sp.material.opacity=1;e.sp.visible=true;e.life=0;e.max=0.55;
+  for(let i=0;i<6;i++)spawnSmoke(x+rand(-1,1),rand(0.6,1.8),z+rand(-1,1),true);
+  explosionSound(dist2d(x,z,G.pos.x,G.pos.z));
+  panicNearby(x,z,30,null);
+}
+function updateWeaponFx(dt){
+  for(let i=0;i<tracerPool.length;i++){const t=tracerPool[i];
+    if(!t.mesh.visible)continue;t.life-=dt;
+    if(t.life<=0){t.mesh.visible=false;t.mesh.material.opacity=0;}
+    else t.mesh.material.opacity=Math.min(0.95,t.life/0.075);}
+  for(let i=0;i<flashPool.length;i++){const f=flashPool[i];
+    if(!f.sp.visible)continue;f.life-=dt;
+    if(f.life<=0){f.sp.visible=false;f.sp.material.opacity=0;}}
+  for(let i=0;i<explosionPool.length;i++){const e=explosionPool[i];
+    if(!e.sp.visible)continue;e.life+=dt;
+    const t=e.life/e.max;
+    if(t>=1){e.sp.visible=false;e.sp.material.opacity=0;continue;}
+    const s=(1.6+5.2*t)*e.big;e.sp.scale.set(s,s,1);
+    e.sp.position.y=1.15+t*1.1;
+    e.sp.material.opacity=1-t;}
+}
+/* ---------- aiming ---------- */
+/* Desktop: pointer position on the ground. Touch / F key: camera
+   direction with a generous auto-aim cone to the nearest target. */
+function computeAim(w){
+  let dx=-Math.sin(G.camYaw),dz=-Math.cos(G.camYaw);
+  const now=performance.now()/1000;
+  let mouseAim=false;
+  if(now-WPN.mouseAimAt<4){
+    _mv.set((WPN.mouseX/innerWidth)*2-1,-(WPN.mouseY/innerHeight)*2+1,0.5);
+    _mv.unproject(camera);
+    const rx=_mv.x-camera.position.x,ry=_mv.y-camera.position.y,
+          rz=_mv.z-camera.position.z;
+    if(Math.abs(ry)>0.0001){
+      const t=(1.25-camera.position.y)/ry;
+      if(t>0){
+        const gx=camera.position.x+rx*t,gz=camera.position.z+rz*t;
+        const ddx=gx-G.pos.x,ddz=gz-G.pos.z;
+        if(ddx*ddx+ddz*ddz>2.2){dx=ddx;dz=ddz;mouseAim=true;}
+      }
+    }
+  }
+  if(!mouseAim&&G.scene==='town'){
+    const range=w.melee?7:w.range;
+    let bestScore=0.5,bestX=0,bestZ=0,found=false;
+    const consider=(tx,tz)=>{
+      const ex=tx-G.pos.x,ez=tz-G.pos.z;
+      const d=Math.hypot(ex,ez);
+      if(d<0.6||d>range)return;
+      const dot=(ex*dx+ez*dz)/d;
+      if(dot<0.88)return; // ~28 degree cone
+      const score=Math.acos(clamp(dot,-1,1))+d*0.004;
+      if(score<bestScore){bestScore=score;bestX=ex/d;bestZ=ez/d;found=true;}
+    };
+    for(let i=0;i<npcs.length;i++){const n=npcs[i];
+      if(n.state==='down'||n.state==='airborne'||n.state==='getup')continue;
+      consider(n.mesh.position.x,n.mesh.position.z);}
+    for(let i=0;i<traffic.length;i++){const t=traffic[i];
+      if(t.wrecked)continue;
+      consider(t.mesh.position.x,t.mesh.position.z);}
+    for(let i=0;i<WANTED.police.length;i++){const p=WANTED.police[i];
+      if(p.active)consider(p.mesh.position.x,p.mesh.position.z);}
+    for(const id in remotePlayers){const rp=remotePlayers[id];
+      if(rp.scene==='town')consider(rp.pos.x,rp.pos.z);}
+    if(found){dx=bestX;dz=bestZ;}
+  }
+  const len=Math.hypot(dx,dz)||1;
+  _aim.dx=dx/len;_aim.dz=dz/len;
+  G.ry=Math.atan2(_aim.dx,_aim.dz);
+  return _aim;
+}
+/* ---------- ray tests (2D, cheap) ---------- */
+function rayVsBox2(ox,oz,dx,dz,hx,hz){
+  let tmin=0,tmax=Infinity;
+  if(Math.abs(dx)<1e-8){if(ox<-hx||ox>hx)return Infinity;}
+  else{let t1=(-hx-ox)/dx,t2=(hx-ox)/dx;
+    if(t1>t2){const tt=t1;t1=t2;t2=tt;}
+    tmin=Math.max(tmin,t1);tmax=Math.min(tmax,t2);
+    if(tmin>tmax)return Infinity;}
+  if(Math.abs(dz)<1e-8){if(oz<-hz||oz>hz)return Infinity;}
+  else{let t1=(-hz-oz)/dz,t2=(hz-oz)/dz;
+    if(t1>t2){const tt=t1;t1=t2;t2=tt;}
+    tmin=Math.max(tmin,t1);tmax=Math.min(tmax,t2);
+    if(tmin>tmax)return Infinity;}
+  return tmin;
+}
+function rayVsAabb(ox,oz,dx,dz,c){
+  return rayVsBox2(ox-(c.minX+c.maxX)/2,oz-(c.minZ+c.maxZ)/2,dx,dz,
+    (c.maxX-c.minX)/2,(c.maxZ-c.minZ)/2);
+}
+function rayVsCircle(ox,oz,dx,dz,cx,cz,r){
+  const ex=cx-ox,ez=cz-oz,t=ex*dx+ez*dz;
+  if(t<0)return Infinity;
+  const px=ox+dx*t-cx,pz=oz+dz*t-cz,d2=px*px+pz*pz;
+  if(d2>r*r)return Infinity;
+  return Math.max(0,t-Math.sqrt(r*r-d2));
+}
+function rayVsCar(ox,oz,dx,dz,px,pz,ry,dims){
+  const fx=Math.sin(ry),fz=Math.cos(ry),rx=Math.cos(ry),rz=-Math.sin(ry);
+  const ex=ox-px,ez=oz-pz;
+  return rayVsBox2(ex*rx+ez*rz,ex*fx+ez*fz,
+    dx*rx+dz*rz,dx*fx+dz*fz,dims.w/2,dims.l/2);
+}
+function crimeThrottled(points,reason,x,z){
+  const now=performance.now()/1000;
+  if(now-WPN.hitCrimeT<0.85)return;
+  WPN.hitCrimeT=now;
+  addCrime(points,reason,witnessNear(x,z,31));
+}
+/* ---------- damage ---------- */
+function damageTrafficCar(t,amount,dx,dz,byPlayer){
+  if(!t||t.wrecked)return;
+  const p=t.mesh.position;
+  t.damage=clamp(t.damage+amount,0,100);
+  t.vx+=dx*amount*0.035;t.vz+=dz*amount*0.035;
+  spawnSmoke(p.x,0.95,p.z,t.damage>62);
+  panicNearby(p.x,p.z,17,null);
+  if(t.damage>=100){explodeTrafficCar(t,byPlayer);return;}
+  if(t.state==='drive'){
+    if(amount>=9)trafficAngry(t,7);
+    else{t.state='stopped';t.stateT=Math.max(t.stateT,1.5);}
+  }
+  if(t.honkCooldown<=0){t.honkCooldown=rand(1.6,3.2);
+    if(dist2d(p.x,p.z,G.pos.x,G.pos.z)<36)sfx.honk();}
+  if(byPlayer)crimeThrottled(0.45,'車を撃った',p.x,p.z);
+}
+function explodeTrafficCar(t,byPlayer){
+  if(t.wrecked)return;
+  t.wrecked=true;t.damage=100;t.state='wrecked';t.stateT=14;
+  t.driverOut=false;
+  if(t.driverMesh)t.driverMesh.visible=false;
+  const p=t.mesh.position;
+  if(t._origColor==null&&t.mesh.userData.paintedMats&&t.mesh.userData.paintedMats[0])
+    t._origColor=t.mesh.userData.paintedMats[0].color.getHex();
+  setCarMeshColor(t.mesh,0x232326); // burnt wreck, cleared after 14s
+  spawnExplosion(p.x,p.z,true);
+  if(byPlayer)addCrime(1.1,'車を爆発させた',witnessNear(p.x,p.z,38));
+}
+function damagePoliceCar(p,amount,byPlayer){
+  if(!p.active)return;
+  p.damage=clamp(p.damage+amount*1.15,0,100);
+  spawnSmoke(p.mesh.position.x,0.95,p.mesh.position.z,p.damage>62);
+  if(byPlayer)
+    crimeThrottled(0.9,'パトカーを撃った',p.mesh.position.x,p.mesh.position.z);
+  if(p.damage>=100){
+    spawnExplosion(p.mesh.position.x,p.mesh.position.z,true);
+    p.active=false;p.mesh.visible=false;p.damage=0;
+    if(byPlayer)addCrime(1.2,'パトカーを爆発させた',true);
+    toast('💥 パトカーが大破した！');
+  }
+}
+function damageParkedOwnCar(cur,amount){
+  if(playerCarMesh)
+    spawnSmoke(playerCarMesh.position.x,1,playerCarMesh.position.z,amount>30);
+  if(!cur)return;
+  const before=cur.record.condition;
+  cur.record.condition=clamp(before-amount,5,100);
+  if(amount>=40&&before>5&&playerCarMesh){
+    spawnExplosion(playerCarMesh.position.x,playerCarMesh.position.z,true);
+    toast('💥 自分の車が爆発した！整備に出そう',4200);
+  }
+  saveGame();updateCarHud();
+}
+/* ---------- hitscan ---------- */
+function fireHitscan(w,ox,oy,oz,dx,dz,local){
+  let bestT=w.range,bestType='none',bestRef=null;
+  const consider=(t,type,ref)=>{
+    if(t<bestT&&t>=0){bestT=t;bestType=type;bestRef=ref;}
+  };
+  const colliders=G.scene==='town'?townColliders:
+    (interiors[G.scene]?interiors[G.scene].colliders:[]);
+  for(let i=0;i<colliders.length;i++)
+    consider(rayVsAabb(ox,oz,dx,dz,colliders[i]),'building',null);
+  if(G.scene==='town'){
+    for(let i=0;i<npcs.length;i++){const n=npcs[i];
+      if(n.state==='down'||n.state==='airborne'||n.state==='getup')continue;
+      consider(rayVsCircle(ox,oz,dx,dz,n.mesh.position.x,n.mesh.position.z,0.46),
+        'npc',n);}
+    for(let i=0;i<traffic.length;i++){const t=traffic[i];
+      consider(rayVsCar(ox,oz,dx,dz,t.mesh.position.x,t.mesh.position.z,
+        t.ry,carDims(t.bodyType)),'traffic',t);}
+    for(let i=0;i<WANTED.police.length;i++){const p=WANTED.police[i];
+      if(!p.active)continue;
+      consider(rayVsCar(ox,oz,dx,dz,p.mesh.position.x,p.mesh.position.z,
+        p.ry,carDims(p.bodyType)),'police',p);}
+    if(playerCarMesh&&playerCarMesh.visible){
+      const cur=currentCarRecord();
+      consider(rayVsCar(ox,oz,dx,dz,playerCarMesh.position.x,
+        playerCarMesh.position.z,playerCarMesh.rotation.y,
+        carDims(cur?cur.spec.body:'セダン')),'owncar',cur);
+    }
+    if(vanMesh&&vanMesh.visible)
+      consider(rayVsCar(ox,oz,dx,dz,vanMesh.position.x,vanMesh.position.z,
+        vanMesh.rotation.y,carDims('バン')),'van',null);
+    for(let i=0;i<props.length;i++){const pr=props[i];
+      consider(rayVsCircle(ox,oz,dx,dz,pr.mesh.position.x,pr.mesh.position.z,0.42),
+        'prop',pr);}
+  }
+  for(const id in remotePlayers){const rp=remotePlayers[id];
+    if(rp.scene!==G.scene)continue;
+    if(rp.inCar&&rp.carMesh)
+      consider(rayVsCar(ox,oz,dx,dz,rp.carMesh.position.x,rp.carMesh.position.z,
+        rp.carMesh.rotation.y,carDims(rp.carMesh.userData.bodyType||'セダン')),
+        'remote',rp);
+    else if(!rp.inCar)
+      consider(rayVsCircle(ox,oz,dx,dz,rp.pos.x,rp.pos.z,0.46),'remote',rp);
+  }
+  const ex=ox+dx*bestT,ez=oz+dz*bestT;
+  spawnTracer(ox,oy,oz,ex,oy,ez);
+  WPN.lastHit={type:bestType,t:bestT,x:ex,z:ez};
+  if(bestType==='building'||bestType==='none'){
+    if(bestType==='building')spawnSmoke(ex,oy,ez,false); // impact puff
+    return WPN.lastHit;
+  }
+  if(bestType==='npc'){
+    const hit=knockNPC(bestRef,dx*w.knock,dz*w.knock,w.knock,
+      local?'shot':'remote');
+    if(local&&hit)crimeThrottled(0.85,'人を撃った',ex,ez);
+  }else if(bestType==='traffic'){
+    damageTrafficCar(bestRef,w.carDmg,dx,dz,local);
+  }else if(bestType==='police'){
+    damagePoliceCar(bestRef,w.carDmg,local);
+  }else if(bestType==='owncar'){
+    damageParkedOwnCar(bestRef,w.carDmg);
+  }else if(bestType==='van'){
+    spawnSmoke(ex,oy,ez,false);
+    if(local)crimeThrottled(0.35,'配達バンを撃った',ex,ez);
+  }else if(bestType==='prop'){
+    knockProp(bestRef,dx*7.5,dz*7.5,7.5);
+  }else if(bestType==='remote'){
+    spawnSmoke(ex,oy,ez,false);
+    if(local){
+      sendEvent({kind:'hit',target:bestRef.id,weapon:w.id,
+        dx:+dx.toFixed(3),dz:+dz.toFixed(3),carDmg:w.carDmg,scene:G.scene});
+      if(G.scene==='town')crimeThrottled(0.85,'人を撃った',ex,ez);
+    }
+  }
+  return WPN.lastHit;
+}
+/* ---------- rocket projectile ---------- */
+const rocketPool=[];let rocketCursor=0;
+(function makeRockets(){
+  for(let i=0;i<4;i++){
+    const g=new THREE.Group();
+    const body=new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09,0.09,0.62,10),mat(0x707a68));
+    body.rotation.x=Math.PI/2;g.add(body);
+    const tip=new THREE.Mesh(new THREE.ConeGeometry(0.11,0.3,10),mat(0x8a2f2f));
+    tip.rotation.x=Math.PI/2;tip.position.z=0.45;g.add(tip);
+    const flame=new THREE.Mesh(new THREE.ConeGeometry(0.09,0.4,8),
+      new THREE.MeshBasicMaterial({color:0xffa63d}));
+    flame.rotation.x=-Math.PI/2;flame.position.z=-0.48;g.add(flame);
+    g.visible=false;scene.add(g);
+    rocketPool.push({mesh:g,active:false,x:0,y:1.25,z:0,dx:0,dz:1,
+      dist:0,range:85,local:true,trailT:0});
+  }
+})();
+function spawnRocket(x,y,z,dx,dz,local){
+  const r=rocketPool[rocketCursor];
+  rocketCursor=(rocketCursor+1)%rocketPool.length;
+  r.active=true;r.x=x;r.y=y;r.z=z;r.dx=dx;r.dz=dz;
+  r.dist=0;r.local=!!local;r.trailT=0;
+  r.mesh.position.set(x,y,z);
+  r.mesh.rotation.y=Math.atan2(dx,dz);
+  r.mesh.visible=true;
+}
+function updateRockets(dt){
+  const speed=34;
+  for(let i=0;i<rocketPool.length;i++){
+    const r=rocketPool[i];
+    if(!r.active)continue;
+    const step=speed*dt;
+    r.x+=r.dx*step;r.z+=r.dz*step;r.dist+=step;
+    r.mesh.position.set(r.x,r.y,r.z);
+    r.trailT-=dt;
+    if(r.trailT<=0){r.trailT=0.03;spawnSmoke(r.x,r.y,r.z,false);}
+    let boom=r.dist>=r.range;
+    if(!boom){
+      const colliders=G.scene==='town'?townColliders:
+        (interiors[G.scene]?interiors[G.scene].colliders:[]);
+      for(let j=0;j<colliders.length;j++){const c=colliders[j];
+        if(r.x>c.minX-0.15&&r.x<c.maxX+0.15&&
+           r.z>c.minZ-0.15&&r.z<c.maxZ+0.15){boom=true;break;}}
+    }
+    if(!boom&&G.scene==='town'){
+      for(let j=0;j<traffic.length&&!boom;j++){
+        const p=traffic[j].mesh.position;
+        if(dist2d(r.x,r.z,p.x,p.z)<1.7)boom=true;}
+      for(let j=0;j<npcs.length&&!boom;j++){const n=npcs[j];
+        if(n.state==='down'||n.state==='airborne')continue;
+        if(dist2d(r.x,r.z,n.mesh.position.x,n.mesh.position.z)<0.75)boom=true;}
+      for(let j=0;j<WANTED.police.length&&!boom;j++){const p=WANTED.police[j];
+        if(p.active&&dist2d(r.x,r.z,p.mesh.position.x,p.mesh.position.z)<1.7)
+          boom=true;}
+      if(!boom&&playerCarMesh&&playerCarMesh.visible&&
+         dist2d(r.x,r.z,playerCarMesh.position.x,playerCarMesh.position.z)<1.7)
+        boom=true;
+    }
+    if(boom){
+      r.active=false;r.mesh.visible=false;
+      explodeRocket(r.x,r.z,r.local);
+    }
+  }
+}
+function explodeRocket(x,z,local){
+  const R=5.6;
+  spawnExplosion(x,z,true);
+  panicNearby(x,z,32,null);
+  if(G.scene==='town'){
+    for(let i=0;i<npcs.length;i++){const n=npcs[i];
+      const p=n.mesh.position,d=dist2d(x,z,p.x,p.z);
+      if(d<R&&n.state!=='down'&&n.state!=='airborne'){
+        const sp=clamp(8.5-d*0.85,3.2,8.5),inv=1/Math.max(0.2,d);
+        knockNPC(n,(p.x-x)*inv*sp,(p.z-z)*inv*sp,sp,local?'shot':'remote');
+      }}
+    for(let i=0;i<traffic.length;i++){const t=traffic[i];
+      const p=t.mesh.position,d=dist2d(x,z,p.x,p.z);
+      if(d<R+1.6&&!t.wrecked){
+        const inv=1/Math.max(0.2,d);
+        // crime for the explosion itself is added below, once
+        damageTrafficCar(t,clamp(115-d*13,25,115),
+          (p.x-x)*inv,(p.z-z)*inv,false);
+      }}
+    for(let i=0;i<WANTED.police.length;i++){const p=WANTED.police[i];
+      if(!p.active)continue;
+      const d=dist2d(x,z,p.mesh.position.x,p.mesh.position.z);
+      if(d<R+1.6)damagePoliceCar(p,clamp(100-d*12,20,100),false);
+    }
+    if(playerCarMesh&&playerCarMesh.visible){
+      const d=dist2d(x,z,playerCarMesh.position.x,playerCarMesh.position.z);
+      if(d<R+1.6)
+        damageParkedOwnCar(currentCarRecord(),clamp(110-d*13,20,110));
+    }
+    for(let i=0;i<props.length;i++){const pr=props[i];
+      const p=pr.mesh.position,d=dist2d(x,z,p.x,p.z);
+      if(d<R){const inv=1/Math.max(0.2,d);
+        knockProp(pr,(p.x-x)*inv*9,(p.z-z)*inv*9,9);}}
+  }
+  if(local){
+    const dSelf=dist2d(x,z,G.pos.x,G.pos.z);
+    if(dSelf<R&&!G.inCar){
+      const sp=clamp(8-dSelf*0.9,2.6,8),inv=1/Math.max(0.2,dSelf);
+      knockPlayer((G.pos.x-x)*inv*sp,(G.pos.z-z)*inv*sp,sp,'爆風');
+    }else if(dSelf<R&&G.inCar){
+      damagePlayerCar(clamp(60-dSelf*8,10,60),9);
+    }
+    for(const id in remotePlayers){const rp=remotePlayers[id];
+      if(rp.scene!==G.scene)continue;
+      const d=dist2d(x,z,rp.pos.x,rp.pos.z);
+      if(d<R)sendEvent({kind:'hit',target:rp.id,weapon:'rocket',
+        dx:+((rp.pos.x-x)/Math.max(0.2,d)).toFixed(3),
+        dz:+((rp.pos.z-z)/Math.max(0.2,d)).toFixed(3),
+        carDmg:60,scene:G.scene});
+    }
+    if(G.scene==='town')
+      addCrime(1.15,'爆発を起こした',witnessNear(x,z,42));
+  }
+}
+/* ---------- melee ---------- */
+function swingMelee(w){
+  WPN.cooldown=w.rate;WPN.swingT=0.28;WPN.aimT=0.3;
+  computeAim(w);
+  gunshotSound(w,0);
+  const fx=_aim.dx,fz=_aim.dz;
+  let hitSomething=false;
+  const inArc=(tx,tz,range)=>{
+    const ex=tx-G.pos.x,ez=tz-G.pos.z,d=Math.hypot(ex,ez);
+    return d<=range&&(d<0.7||(ex*fx+ez*fz)/Math.max(0.001,d)>0.45);
+  };
+  if(G.scene==='town'){
+    let best=null,bestD=1e9;
+    for(let i=0;i<npcs.length;i++){const n=npcs[i];
+      if(n.state==='down'||n.state==='airborne'||n.state==='getup')continue;
+      const p=n.mesh.position;
+      if(inArc(p.x,p.z,w.range)){
+        const d=dist2d(p.x,p.z,G.pos.x,G.pos.z);
+        if(d<bestD){bestD=d;best=n;}}}
+    if(best&&knockNPC(best,fx*w.knock,fz*w.knock,w.knock,'shot')){
+      hitSomething=true;
+      crimeThrottled(0.7,'木刀で殴った',
+        best.mesh.position.x,best.mesh.position.z);
+    }
+    if(!hitSomething)for(let i=0;i<traffic.length;i++){const t=traffic[i];
+      if(inArc(t.mesh.position.x,t.mesh.position.z,w.range+1.5)){
+        damageTrafficCar(t,4.5,fx,fz,true);hitSomething=true;break;}}
+    if(!hitSomething)for(let i=0;i<props.length;i++){const pr=props[i];
+      if(inArc(pr.mesh.position.x,pr.mesh.position.z,w.range)){
+        knockProp(pr,fx*8,fz*8,8);hitSomething=true;break;}}
+  }
+  if(!hitSomething)for(const id in remotePlayers){const rp=remotePlayers[id];
+    if(rp.scene!==G.scene||rp.inCar)continue;
+    if(inArc(rp.pos.x,rp.pos.z,w.range)){
+      sendEvent({kind:'hit',target:rp.id,weapon:w.id,
+        dx:+fx.toFixed(3),dz:+fz.toFixed(3),scene:G.scene});
+      if(G.scene==='town')crimeThrottled(0.7,'木刀で殴った',rp.pos.x,rp.pos.z);
+      hitSomething=true;break;}}
+  sendEvent({kind:'shot',weapon:w.id,x:+G.pos.x.toFixed(2),y:1.3,
+    z:+G.pos.z.toFixed(2),dx:+fx.toFixed(3),dz:+fz.toFixed(3),scene:G.scene});
+  return true;
+}
+/* ---------- firing ---------- */
+function muzzlePos(w){
+  const fx=Math.sin(G.ry),fz=Math.cos(G.ry);
+  const rx=Math.cos(G.ry),rz=-Math.sin(G.ry);
+  return{x:G.pos.x+fx*(0.5+w.muzzleZ*0.75)+rx*0.42,
+         y:G.pos.y+1.34,
+         z:G.pos.z+fz*(0.5+w.muzzleZ*0.75)+rz*0.42};
+}
+function tryFireWeapon(){
+  const w=currentWeapon();
+  if(!w||!canUseWeapon())return false;
+  if(WPN.cooldown>0||WPN.reloading)return false;
+  ensureWeaponData();
+  if(w.melee)return swingMelee(w);
+  const a=S.ammo[w.id];
+  if(a.mag<=0){
+    beep(1150,.04,'square',.05);WPN.cooldown=0.32;
+    if(a.reserve>0)startReload();
+    else toast('🧰 弾がない！街の南の武器屋で買おう',3000);
+    return false;
+  }
+  a.mag--;
+  WPN.cooldown=w.rate;WPN.aimT=0.4;
+  WPN.recoil=Math.min(1,WPN.recoil+
+    (w.id==='sniper'||w.id==='shotgun'||w.id==='rocket'?0.75:0.28));
+  G.camPitch=clamp(G.camPitch+
+    (w.id==='sniper'?0.018:w.id==='shotgun'?0.012:0.004),0.08,1.25);
+  S.stats.shotsFired=(S.stats.shotsFired||0)+1;
+  computeAim(w);
+  const m=muzzlePos(w),dx=_aim.dx,dz=_aim.dz;
+  spawnMuzzleFlash(m.x,m.y,m.z,
+    w.id==='shotgun'||w.id==='sniper'||w.id==='rocket');
+  gunshotSound(w,0);
+  if(w.projectile){
+    spawnRocket(m.x,m.y,m.z,dx,dz,true);
+  }else{
+    for(let i=0;i<w.pellets;i++){
+      const ang=(Math.random()*2-1)*w.spread;
+      const cos=Math.cos(ang),sin=Math.sin(ang);
+      fireHitscan(w,m.x,m.y,m.z,dx*cos-dz*sin,dx*sin+dz*cos,true);
+    }
+  }
+  panicNearby(G.pos.x,G.pos.z,w.id==='sniper'?36:27,null);
+  if(G.scene==='town'){
+    const now=performance.now()/1000;
+    if(now-WPN.crimeShotT>1.25){
+      WPN.crimeShotT=now;
+      addCrime(w.id==='rocket'?0.8:0.16,'発砲した',
+        witnessNear(G.pos.x,G.pos.z,32));
+    }
+  }
+  sendEvent({kind:'shot',weapon:w.id,x:+m.x.toFixed(2),y:+m.y.toFixed(2),
+    z:+m.z.toFixed(2),dx:+dx.toFixed(3),dz:+dz.toFixed(3),scene:G.scene});
+  updateWeaponHud(true);
+  WPN.saveT=1.2;
+  if(a.mag<=0&&a.reserve>0)startReload();
+  return true;
+}
+/* ---------- police return fire (★3) ---------- */
+function policeShoot(p,dist){
+  const pos=p.mesh.position;
+  const hit=Math.random()<0.34;
+  const missX=hit?0:rand(-1.6,1.6),missZ=hit?0:rand(-1.6,1.6);
+  spawnTracer(pos.x,1.55,pos.z,G.pos.x+missX,1.25,G.pos.z+missZ);
+  spawnMuzzleFlash(pos.x,1.55,pos.z,false);
+  gunshotSound(WEAPONS.handgun,dist);
+  if(!hit)return;
+  const now=performance.now()/1000;
+  if(G.inCar){
+    damagePlayerCar(2.6,6);
+    if(now-WPN.policeToastT>3.5){WPN.policeToastT=now;
+      toast('🚓 警察に撃たれている！車が傷んでいく',2800);}
+    return;
+  }
+  const dmg=randi(4,8);
+  S.energy=clamp(S.energy-dmg,0,100);
+  updateHUD();sfx.thud(0.5);
+  if(now-WPN.policeToastT>3){WPN.policeToastT=now;
+    toast('🚓 警察に撃たれた！体力-'+dmg+' 逃げるか隠れよう',3000);}
+  if(S.energy<=0&&WANTED.level>0)caughtByPolice();
+}
+/* ---------- multiplayer weapon events ---------- */
+function onRemoteShot(msg){
+  const w=WEAPONS[msg.weapon];
+  if(!w||msg.scene!==G.scene)return;
+  const rp=remotePlayers[msg.id];
+  const dist=dist2d(msg.x||0,msg.z||0,G.pos.x,G.pos.z);
+  if(w.melee){
+    if(rp)rp.swingT=0.28;
+    gunshotSound(w,dist);
+    return;
+  }
+  spawnMuzzleFlash(msg.x,msg.y||1.3,msg.z,
+    w.id==='shotgun'||w.id==='sniper'||w.id==='rocket');
+  gunshotSound(w,dist);
+  panicNearby(msg.x,msg.z,27,null);
+  const dx=msg.dx||0,dz=msg.dz||1;
+  if(w.projectile)spawnRocket(msg.x,msg.y||1.3,msg.z,dx,dz,false);
+  else for(let i=0;i<w.pellets;i++){
+    const ang=(Math.random()*2-1)*w.spread;
+    const cos=Math.cos(ang),sin=Math.sin(ang);
+    fireHitscan(w,msg.x,msg.y||1.3,msg.z,
+      dx*cos-dz*sin,dx*sin+dz*cos,false);
+  }
+}
+function onRemoteHit(msg){
+  if(msg.target!==NET.myId)return;
+  if(msg.scene&&msg.scene!==G.scene)return;
+  const w=WEAPONS[msg.weapon];
+  if(G.inCar){
+    damagePlayerCar(msg.carDmg||4,7);
+    const now=performance.now()/1000;
+    if(now-WPN.policeToastT>3){WPN.policeToastT=now;
+      toast('💥 '+(msg.name||'友達')+'に撃たれた！車が傷んだ',2800);}
+    sfx.thud(0.6);
+    return;
+  }
+  const dmg=w&&w.melee?7:msg.weapon==='rocket'?26:
+    msg.weapon==='sniper'?16:msg.weapon==='shotgun'?12:8;
+  S.energy=clamp(S.energy-dmg,0,100);
+  updateHUD();sfx.thud(0.65);
+  if(S.energy<=0){respawnAtHomeAfterKnockout(msg.name);return;}
+  toast('💥 '+(msg.name||'友達')+(w&&w.melee?'に殴られた':'に撃たれた')+
+    '！体力-'+dmg,2800);
+  if(!G.knock&&(dmg>=12||Math.random()<0.45)){
+    const sp=4.6,dx=msg.dx||0,dz=msg.dz||1;
+    G.knock={phase:'airborne',t:0,vx:dx*sp*0.72,vz:dz*sp*0.72,
+      vy:3.6,spin:rand(6,10)*(Math.random()<0.5?-1:1),
+      downT:1.4,bounced:false};
+  }
+  saveGame();
+}
+function respawnAtHomeAfterKnockout(name){
+  G.knock=null;
+  if(G.inCar)exitVehicle();
+  G.scene='town';
+  const dp=doorPos(placeById.home);
+  G.pos.set(dp.x+2.2,0,dp.z+2.2);G.vy=0;G.onGround=true;
+  G.ry=dp.ry;G.camYaw=dp.ry+Math.PI;
+  S.energy=60;
+  if(playerMeshHolder.mesh){
+    playerMeshHolder.mesh.visible=true;
+    playerMeshHolder.mesh.rotation.x=0;
+    playerMeshHolder.mesh.rotation.z=0;
+  }
+  spawnPlayerCar('home');
+  advanceTime(45);
+  updateHUD();saveGame();sendPresenceSoon();
+  toast('😵 '+(name?name+'にやられて':'倒れて')+
+    '、自宅で目覚めた（体力回復）',5200);
+  sfx.bad();
+}
+/* ---------- weapon shop / panel ---------- */
+function buyWeapon(id){
+  const w=WEAPONS[id];ensureWeaponData();
+  if(S.weapons[id]){equipWeapon(id,true);return true;}
+  if(!spend(w.price))return false;
+  S.weapons[id]=true;
+  if(!w.melee)S.ammo[id]={mag:w.mag,reserve:w.ammoBox};
+  S.stats.weaponsBought=(S.stats.weaponsBought||0)+1;
+  equipWeapon(id,false);
+  toast(w.icon+' '+w.name+'を買った！'+(w.melee?'':'弾も付いてきたよ'),3600);
+  sfx.good();saveGame();updateHUD();weaponShopMenu();
+  return true;
+}
+function buyAmmo(id){
+  const w=WEAPONS[id];ensureWeaponData();
+  if(w.melee||!S.weapons[id]){toast('先に'+w.name+'を買ってね');return false;}
+  if(!spend(w.ammoPrice))return false;
+  S.ammo[id].reserve+=w.ammoBox;
+  toast('🧰 '+w.name+'の弾を'+w.ammoBox+'発買った');
+  sfx.coin();saveGame();weaponShopMenu();
+  return true;
+}
+function weaponShopMenu(){
+  ensureWeaponData();
+  const items=WEAPON_ORDER.map(id=>{
+    const w=WEAPONS[id],owned=!!S.weapons[id],a=S.ammo[id];
+    return{label:w.icon+' '+w.name+(owned?'（所有中）':''),
+      price:owned?undefined:w.price,
+      sub:w.desc+(w.melee?'':' ／ 装弾数 '+w.mag+
+        ' ／ 弾 '+(a?a.mag+a.reserve:0)+'発')+
+        (owned?' ／ タップで構える':''),
+      fn:()=>{if(owned){equipWeapon(id,true);weaponShopMenu();}
+              else buyWeapon(id);}};
+  });
+  WEAPON_ORDER.forEach(id=>{
+    const w=WEAPONS[id];
+    if(w.melee||!S.weapons[id])return;
+    items.push({label:'🧰 '+w.name+'の弾 ×'+w.ammoBox,price:w.ammoPrice,
+      sub:'今の弾 '+(S.ammo[id].mag+S.ammo[id].reserve)+'発（装填 '+
+        S.ammo[id].mag+' ／ 予備 '+S.ammo[id].reserve+'）',
+      fn:()=>buyAmmo(id)});
+  });
+  items.push({label:'🚶 店内を見て回る',fn:closePanel});
+  menuPanel('🔫 武器屋','所持金 '+yen(S.money)+
+    '<br>買った武器はすぐ構えます。切替ボタン／数字キーで持ち替え、'+
+    '武器ピルをタップでリロード。'+
+    '<br>⚠️ 街で撃つと指名手配が上がり、捕まると武器は没収されます。',items);
+}
+function weaponPanel(){
+  ensureWeaponData();
+  const owned=ownedWeaponIds();
+  if(!owned.length){
+    menuPanel('🔫 武器','まだ武器を持っていないよ。<br>'+
+      '武器屋は街の南、ジムと駅の間にある。'+
+      '木刀¥3,000からロケットランチャー¥3,000,000まで。',
+      [{label:'閉じる',fn:closePanel}]);
+    return;
+  }
+  const items=owned.map(id=>{
+    const w=WEAPONS[id],a=S.ammo[id];
+    return{label:w.icon+' '+w.name+(S.equippedWeapon===id?'（構え中）':''),
+      sub:w.melee?'近接武器':'弾 '+(a.mag+a.reserve)+'発（装填 '+a.mag+
+        ' ／ 予備 '+a.reserve+'）',
+      fn:()=>{equipWeapon(id,true);weaponPanel();}};
+  });
+  items.push({label:'🙌 武器をしまう',
+    fn:()=>{equipWeapon(null,true);weaponPanel();}});
+  items.push({label:'🔫 武器屋で買う・弾を補充',
+    sub:'街の南、ジムと駅の間',fn:closePanel});
+  menuPanel('🔫 武器','切替ボタン／数字キー1〜7／ホイールで持ち替え。'+
+    '武器ピルをタップかRキーでリロード。'+
+    '<br>⚠️ 捕まると武器と弾は全部没収されます。',items);
+}
+/* ---------- weapon HUD + per-frame update ---------- */
+function updateWeaponHud(force){
+  const pill=$('weaponPill'),fire=$('fireBtn'),sw=$('switchBtn');
+  if(!pill||!fire||!sw)return;
+  const w=currentWeapon();
+  let owned=false;
+  for(let i=0;i<WEAPON_ORDER.length;i++)
+    if(S.weapons[WEAPON_ORDER[i]]){owned=true;break;}
+  const show=G.started&&!G.inCar&&!G.job;
+  const a=w&&!w.melee?S.ammo[w.id]:null;
+  const text=!w?'':WPN.reloading?w.icon+' '+w.name+' ⟳リロード中…':
+    w.melee?w.icon+' '+w.name:w.icon+' '+w.name+' '+a.mag+'/'+a.reserve;
+  const key=(show&&w?text:'')+'|'+(show&&owned?'1':'0')+
+    '|'+(w?(w.melee?'m':'g'):'');
+  if(!force&&WPN.hudCache===key)return;
+  WPN.hudCache=key;
+  pill.textContent=text;
+  pill.classList.toggle('hidden',!(show&&w));
+  fire.innerHTML=w&&w.melee?'🏏<br>振る':'🔥<br>撃つ';
+  fire.classList.toggle('hidden',!(show&&w));
+  sw.classList.toggle('hidden',!(show&&owned));
+}
+function updateWeapons(dt){
+  if(WPN.cooldown>0)WPN.cooldown-=dt;
+  if(WPN.aimT>0)WPN.aimT-=dt;
+  if(WPN.swingT>0)WPN.swingT-=dt;
+  if(WPN.recoil>0)WPN.recoil=Math.max(0,WPN.recoil-dt*6);
+  if(WPN.reloading){
+    WPN.reloadT-=dt;
+    if(WPN.reloadT<=0){
+      const w=WEAPONS[WPN.reloading],a=S.ammo[WPN.reloading];
+      if(w&&a){
+        const take=Math.min(w.mag-a.mag,a.reserve);
+        a.mag+=take;a.reserve-=take;
+      }
+      WPN.reloading=null;
+      beep(1240,.05,'square',.045);
+      updateWeaponHud(true);saveGame();
+    }
+  }
+  // desktop: holding the mouse still starts firing; a quick click
+  // fires on release, so camera dragging never shoots
+  if(WPN.mouseHeld&&!WPN.mouseFiring&&
+     performance.now()-WPN.mousePressAt>170){
+    WPN.mouseFiring=true;WPN.fireHeld=true;tryFireWeapon();
+  }
+  if(WPN.fireHeld&&canUseWeapon()){
+    const w=currentWeapon();
+    if(w&&w.auto)tryFireWeapon();
+  }
+  const mesh=playerMeshHolder.mesh;
+  if(mesh){
+    const u=mesh.userData,w=currentWeapon();
+    if(u.weaponMesh)u.weaponMesh.visible=!!w&&!G.job&&!G.inCar;
+    if(w&&!G.job&&!G.inCar&&!u.carryMesh.visible&&
+       G.emote!=='wave'&&!G.knock){
+      if(WPN.swingT>0){
+        const t=1-WPN.swingT/0.28;
+        u.armR.rotation.x=lerp(-2.65,-0.6,t*t);
+        u.armR.rotation.z=-0.3;
+      }else{
+        u.armR.rotation.x=-1.28-WPN.recoil*0.24;
+        u.armR.rotation.z=-0.06;
+        if(!w.melee){u.armL.rotation.x=-1.08;u.armL.rotation.z=0.34;}
+      }
+    }
+  }
+  updateWeaponFx(dt);
+  updateRockets(dt);
+  if(WPN.saveT>0){WPN.saveT-=dt;if(WPN.saveT<=0)saveGame();}
+  const ch=$('crosshair');
+  if(ch&&performance.now()/1000-WPN.mouseAimAt>4&&
+     !ch.classList.contains('hidden'))
+    ch.classList.add('hidden');
+  updateWeaponHud(false);
+}
+
 /* ---------- vehicle-vs-vehicle / pedestrian resolution ---------- */
 function damagePlayerCar(amount,impactSpeed){
   if(!G.vehicle||amount<=0)return;
@@ -1717,8 +3154,10 @@ function damagePlayerCar(amount,impactSpeed){
   updateCarHud();
 }
 function trafficAngry(t,impactSpeed){
+  if(t.wrecked)return;
   if(impactSpeed>6.5){
-    t.state='angry';t.stateT=3.6;
+    // capped: repeated bumps must not keep the driver out forever
+    t.state='angry';t.stateT=Math.max(t.stateT,3.2);
     if(!t.driverMesh){
       t.driverMesh=makeAvatar(pick(CLOTH_COLORS),null,false);
       t.driverMesh.visible=false;
@@ -1758,8 +3197,14 @@ function resolveVehiclePair(a,b){
     if(closing>2.6){
       a.damage=clamp((a.damage||0)+closing*1.15,0,100);
       b.damage=clamp((b.damage||0)+closing*1.15,0,100);
-      if(a.state!==undefined&&a.lane)trafficAngry(a,closing);
-      if(b.state!==undefined&&b.lane)trafficAngry(b,closing);
+      // Only a major traffic-vs-traffic crash stops both drivers.
+      // Minor queue bumps and police contact must not freeze traffic
+      // (angry stops in a queue were a gridlock cascade). Player-caused
+      // anger is handled in considerPlayerVehicle.
+      if(a.lane&&b.lane&&closing>7){
+        trafficAngry(a,closing);
+        trafficAngry(b,closing);
+      }
       if(dist2d(ap.x,ap.z,G.pos.x,G.pos.z)<36)sfx.thud(clamp(closing/12,0.25,1));
     }
   }
@@ -1768,6 +3213,39 @@ function resolveTrafficPairs(dt){
   for(let i=0;i<traffic.length;i++)
     for(let j=i+1;j<traffic.length;j++)
       resolveVehiclePair(traffic[i],traffic[j]);
+  // parked player car / van / remote cars are immovable for traffic:
+  // push the traffic car out and slide, never drive through them
+  refreshParkedScratch();
+  for(let i=0;i<traffic.length;i++){
+    const t=traffic[i],p=t.mesh.position;
+    for(let j=0;j<_parkedCount;j++){
+      const pk=_parkedScratch[j],op=pk.mesh.position;
+      const dx=p.x-op.x,dz=p.z-op.z;
+      if(dx*dx+dz*dz>64)continue;
+      const hit=obbVsObb(p.x,p.z,t.ry,carDims(t.bodyType),
+        op.x,op.z,pk.mesh.rotation.y,carDims(pk.bodyType));
+      if(!hit)continue;
+      const nx=hit.nx,nz=hit.nz;
+      p.x+=nx*hit.depth;p.z+=nz*hit.depth;
+      const vn=t.vx*nx+t.vz*nz;
+      if(vn<0){t.vx-=nx*vn;t.vz-=nz*vn;t.vx*=0.88;t.vz*=0.88;}
+    }
+    if(G.scene==='town')for(const id in remotePlayers){
+      const rp=remotePlayers[id];
+      if(rp.scene!=='town'||!rp.inCar||!rp.carMesh)continue;
+      const op=rp.carMesh.position;
+      const dx=p.x-op.x,dz=p.z-op.z;
+      if(dx*dx+dz*dz>64)continue;
+      const hit=obbVsObb(p.x,p.z,t.ry,carDims(t.bodyType),
+        op.x,op.z,rp.carMesh.rotation.y,
+        carDims(rp.carMesh.userData.bodyType||'セダン'));
+      if(!hit)continue;
+      const nx=hit.nx,nz=hit.nz;
+      p.x+=nx*hit.depth;p.z+=nz*hit.depth;
+      const vn=t.vx*nx+t.vz*nz;
+      if(vn<0){t.vx-=nx*vn;t.vz-=nz*vn;t.vx*=0.88;t.vz*=0.88;}
+    }
+  }
 }
 function resolveVehiclePairs(dt){
   // police vs traffic / police (player contact is resolved in driving)
@@ -2294,7 +3772,14 @@ const INTERIOR_DEFS={
    st('displayTable','展示テーブル',-6,0.8,'table',0xb08954,2.6,1.6),
    st('displayShelf','展示本棚',-1,0.8,'shelf',0x8a6b45,2.6,1),
    st('displayPlant','観葉植物コーナー',4,1,'plant',0x4e9e45,1.2,1.2),
-   st('displayLamp','照明コーナー',8,1,'lamp',0xf2c94c,1,1)]}
+   st('displayLamp','照明コーナー',8,1,'lamp',0xf2c94c,1,1)]},
+ weaponshop:{W:19,D:14,floor:0x6b6259,wall:0x8a7f72,customers:1,stations:[
+   st('counter','受付カウンター',-5.5,-4.8,'counter',0x5d4a33,4.2,1.2),
+   st('case1','ショーケース',0.5,-5.2,'case',0x9fb6c4,3.6,1.2),
+   st('case2','ショーケース',4.8,-5.2,'case',0x9fb6c4,3.6,1.2),
+   st('rack','武器ラック',-7.8,0.5,'shelf',0x4a3b2c,3.4,1),
+   st('ammoShelf','弾薬棚',7.8,0.5,'shelf',0x6b5a3a,3.4,1),
+   st('board','価格表',-6.5,4.6,'board',0xfff6dd,3,0.6)]}
 };
 function buildStationMesh(s,parent){
   const g=new THREE.Group();g.position.set(s.x,0,s.z);parent.add(g);
@@ -2505,6 +3990,19 @@ function buildInterior(place,idx,defOverride){
       addCollider(ox+x,oz-2.5,2.1,4.4,colliders);
     });
   }
+  if(place.id==='weaponshop'){
+    // display weapons on the rack / in the glass cases
+    [['rifle',-7.8,1.55,1.08],['shotgun',-6.8,1.55,1.08],
+     ['smg',-8.8,1.55,1.08],['bat',-0.7,1.32,-5.2],
+     ['handgun',1.3,1.32,-5.2],['sniper',4.8,1.32,-5.2],
+     ['rocket',7.8,1.75,1.08]
+    ].forEach(([id,x,y,z])=>{
+      const m=makeWeaponMesh(id);
+      m.position.set(ox+x,y,oz+z);
+      m.rotation.y=Math.PI/2;m.rotation.z=0.1;
+      scene.add(m);
+    });
+  }
   // seated / standing customers & staff NPCs
   const npcMeshes=[];
   const tables=def.stations.filter(s=>s.kind==='table');
@@ -2524,7 +4022,7 @@ function buildInterior(place,idx,defOverride){
       npcMeshes.push(npc);
     });
   }
-  if(['restaurant','cafe','konbini','super','realestate','furniture','gasstation'].includes(place.id)){
+  if(['restaurant','cafe','konbini','super','realestate','furniture','gasstation','weaponshop'].includes(place.id)){
     const staff=makeAvatar(0xffffff,null,false);
     staff.userData.cap.visible=true;
     const anchor=stations.counter||stations.register;
@@ -3595,6 +5093,8 @@ function onEnterPlace(place){
     realEstateMenu();
   }else if(place.id==='furniture'){
     furnitureShopMenu();
+  }else if(place.id==='weaponshop'){
+    weaponShopMenu();
   }else if(place.id==='home'){
     setTimeout(()=>toast('🏠 自宅：快適度 '+comfortScore()+' ／ 清潔度 '+Math.round(S.cleanliness)+
       '（メニューの「住まい」から模様替え・料理）',3600),350);
@@ -3965,6 +5465,12 @@ function stationAction(placeId,stationId){
               catalog:{label:'家具カタログを見る',fn:furnitureShopMenu},
               displayBed:{label:'家具を買う',fn:furnitureShopMenu},
               displaySofa:{label:'家具を買う',fn:furnitureShopMenu}},
+   weaponshop:{counter:{label:'武器・弾を買う',fn:weaponShopMenu},
+               case1:{label:'武器・弾を買う',fn:weaponShopMenu},
+               case2:{label:'武器・弾を買う',fn:weaponShopMenu},
+               rack:{label:'武器・弾を買う',fn:weaponShopMenu},
+               ammoShelf:{label:'弾を買う',fn:weaponShopMenu},
+               board:{label:'価格表を見る',fn:weaponShopMenu}},
    super:{register:{label:'買い物する',fn:()=>menuPanel('スーパー','何を買いますか？',[
      {label:'🥦 食材を買う（自宅で料理）',fn:ingredientShopMenu},
      {label:'🍽️ お惣菜・食事を買う',fn:()=>foodMenu('super')}])}}
@@ -4553,8 +6059,20 @@ addEventListener('keydown',e=>{
   if(e.code==='Space'){e.preventDefault();doJump();}
   if(e.code==='KeyE')doAction();
   if(e.code==='KeyQ')doEmote('wave');
+  if(!G.placement&&!e.repeat){
+    if(e.code==='KeyR')startReload();
+    if(e.code==='KeyF'){WPN.fireHeld=true;tryFireWeapon();}
+    if(e.code==='Digit0')equipWeapon(null,true);
+    if(/^Digit[1-7]$/.test(e.code)){
+      const wid=WEAPON_ORDER[+e.code.slice(5)-1];
+      if(S.weapons&&S.weapons[wid])equipWeapon(wid,true);
+      else if(ownedWeaponIds().length)
+        toast(WEAPONS[wid].icon+' '+WEAPONS[wid].name+'はまだ持っていない');
+    }
+  }
 });
-addEventListener('keyup',e=>{keys[e.code]=false;});
+addEventListener('keyup',e=>{keys[e.code]=false;
+  if(e.code==='KeyF')WPN.fireHeld=false;});
 /* camera drag */
 let camDrag=null;
 renderer.domElement.addEventListener('pointerdown',e=>{
@@ -4599,6 +6117,55 @@ function doEmote(kind,silent){
 $('jumpBtn').onclick=doJump;
 $('waveBtn').onclick=()=>doEmote('wave');
 $('actionBtn').onclick=()=>doAction();
+/* weapon controls: fire / switch / reload buttons, mouse aim, wheel */
+(function(){
+  const fire=$('fireBtn'),sw=$('switchBtn'),pill=$('weaponPill');
+  fire.addEventListener('pointerdown',e=>{
+    e.preventDefault();WPN.fireHeld=true;tryFireWeapon();});
+  const release=()=>{WPN.fireHeld=false;};
+  fire.addEventListener('pointerup',release);
+  fire.addEventListener('pointercancel',release);
+  fire.addEventListener('pointerleave',release);
+  fire.addEventListener('contextmenu',e=>e.preventDefault());
+  sw.onclick=()=>cycleWeapon(1);
+  pill.onclick=()=>{
+    if(!startReload())toast('リロードできない（装填が満タンか予備の弾なし）');};
+})();
+addEventListener('wheel',e=>{
+  if(panelOpen()||typing()||G.placement)return;
+  if(ownedWeaponIds().length)cycleWeapon(e.deltaY>0?1:-1);
+},{passive:true});
+renderer.domElement.addEventListener('pointermove',e=>{
+  if(e.pointerType!=='mouse')return;
+  WPN.mouseX=e.clientX;WPN.mouseY=e.clientY;
+  WPN.mouseAimAt=performance.now()/1000;
+  const ch=$('crosshair');
+  if(ch&&canUseWeapon()){
+    ch.classList.remove('hidden');
+    ch.style.transform='translate('+e.clientX+'px,'+e.clientY+'px)';
+  }else if(ch)ch.classList.add('hidden');
+  if(WPN.mouseHeld&&
+     Math.hypot(e.clientX-WPN.mousePressX,e.clientY-WPN.mousePressY)>11){
+    WPN.mouseHeld=false;WPN.mouseFiring=false;WPN.fireHeld=false;
+  }
+});
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='mouse'||e.button!==0)return;
+  WPN.mouseX=e.clientX;WPN.mouseY=e.clientY;
+  WPN.mouseAimAt=performance.now()/1000;
+  if(!canUseWeapon())return;
+  WPN.mouseHeld=true;WPN.mouseFiring=false;
+  WPN.mousePressAt=performance.now();
+  WPN.mousePressX=e.clientX;WPN.mousePressY=e.clientY;
+});
+addEventListener('pointerup',e=>{
+  if(e.pointerType!=='mouse')return;
+  if(WPN.mouseHeld&&!WPN.mouseFiring&&
+     performance.now()-WPN.mousePressAt<=220)
+    tryFireWeapon(); // quick click = one shot at the pointer
+  WPN.mouseHeld=false;WPN.mouseFiring=false;
+  if(!keys.KeyF)WPN.fireHeld=false;
+});
 
 function collide(pos,r){
   const cols=activeColliders();
@@ -4647,7 +6214,7 @@ function updateMovement(dt){
     vx=(-sin*(-iz)+cos*ix)*speed;
     vz=(-cos*(-iz)-sin*ix)*speed;
     const targetRy=Math.atan2(vx,vz);
-    G.ry=angleLerp(G.ry,targetRy,dt*11);
+    if(WPN.aimT<=0)G.ry=angleLerp(G.ry,targetRy,dt*11);
     moveSpeedNow=speed;
     G.stepTimer-=dt*speed;
     if(G.stepTimer<=0){G.stepTimer=2.4;sfx.step();}
@@ -4947,6 +6514,11 @@ $('menuBtn').onclick=()=>{
   {const cur=currentCarRecord();
    items.push({label:'🚗 ガレージ・車',sub:cur?carDisplayName(cur.spec)+' ／ 燃料 '+Math.round(cur.record.fuel)+'/'+cur.spec.tank+'L':'車を持っていない（カーショップへ）',
      fn:()=>garagePanel(G.scene==='home'?'home':'shop')});}
+  {const w=currentWeapon(),owned=ownedWeaponIds();
+   items.push({label:'🔫 武器',sub:owned.length?
+     owned.map(id=>WEAPONS[id].icon+WEAPONS[id].name).join(' ／ ')+
+       (w?'（構え中：'+w.name+'）':'（しまっている）'):
+     'まだ持っていない（武器屋は街の南）',fn:weaponPanel});}
   items.push({label:'🎯 人生の目標',fn:goalsPanel});
   items.push({label:'👥 オンライン一覧',fn:onlinePanel});
   items.push({label:'🎮 操作方法',fn:helpPanel});
@@ -4981,6 +6553,7 @@ function helpPanel(){
    '住まい：街の西側の不動産屋で引っ越し・一戸建て購入、家具屋で家具購入。'+
    '自宅ではメニューの「住まい」から模様替え・料理・掃除・洗濯・入浴ができる。'+
    '家具配置は下のバーで移動・回転して決定。食材はスーパーで買ってキッチンで料理しよう。<br><br>'+
+   '🔫 武器：街の南の武器屋（ジムと駅の間）で木刀・ハンドガン・ショットガン・サブマシンガン・アサルトライフル・スナイパーライフル・ロケットランチャーと弾が買える。撃つのは赤いボタン長押し／マウスクリック（ポインタの位置を狙う）／Fキー。持ち替えは切替ボタン・数字キー1〜7・ホイール、リロードは武器ピルをタップかRキー。街で撃つと指名手配が上がり、★3では警察も撃ち返してくる。捕まると罰金＋武器と弾は全部没収。車は撃ち続けると爆発して燃えた残骸になる（しばらくで片付けられる）。友達同士でも撃ち合えるけど、倒れても自宅で目覚めるだけ。<br><br>'+
    '友達と同じ部屋コードで入ると、同じ街に集まれます。チャット・手を振る・オンライン一覧から「近くへ行く」もできます。</p>'+
    '<button class="grayBtn" id="panelClose">閉じる</button>');
   $('panelClose').onclick=closePanel;
@@ -5067,7 +6640,8 @@ function myPresence(){
     carColor:G.vehicle&&G.vehicle.kind==='van'?0xf5f5f5:(currentCarRecord()?currentCarRecord().record.color:S.carColor),
     carId:G.vehicle&&G.vehicle.kind==='van'?'van':(currentCarRecord()?currentCarRecord().spec.id:null),
     carBody:G.vehicle&&G.vehicle.kind==='van'?'バン':(currentCarRecord()?currentCarRecord().spec.body:null),
-    carry:G.carry?G.carry.label:null,carryColor:G.carry?G.carry.color:0xffffff};
+    carry:G.carry?G.carry.label:null,carryColor:G.carry?G.carry.color:0xffffff,
+    weapon:(G.job||G.inCar)?null:(S.equippedWeapon||null)};
 }
 function netSend(msg){
   if(G.solo||!NET.peer)return;
@@ -5207,6 +6781,10 @@ function handleNetMessage(msg){
       const rp=remotePlayers[msg.id];
       if(rp){rp.emote=msg.emote;rp.emoteT=0;
         if(msg.emote==='jump')rp.jumpT=0;}
+    }else if(msg.kind==='shot'){
+      onRemoteShot(msg);
+    }else if(msg.kind==='hit'){
+      onRemoteHit(msg);
     }
   }
 }
@@ -5219,7 +6797,8 @@ function applyPresence(p,fromRoster){
     rp={id:p.id,name:p.name,color:p.color,mesh,
         pos:new THREE.Vector3(p.x,p.y||0,p.z),ry:p.ry,scene:p.scene,
         inCar:!!p.inCar,carMesh:null,lastSeen:performance.now(),
-        emote:null,emoteT:0,jumpT:-1,lastPresence:p,speedEst:0,velX:0,velZ:0};
+        emote:null,emoteT:0,jumpT:-1,lastPresence:p,speedEst:0,velX:0,velZ:0,
+        weaponId:null,swingT:0,_weaponMeshId:undefined};
     remotePlayers[p.id]=rp;
     if(!fromRoster)toast('👋 '+p.name+' が街に来た！');
     if(!S.metFriend){S.metFriend=true;saveGame();checkGoals();}
@@ -5233,6 +6812,13 @@ function applyPresence(p,fromRoster){
     const old=rp.mesh;scene.remove(old);
     rp.mesh=makeAvatar(p.color,p.name,false);
     rp.mesh.position.copy(old.position);rp.mesh.rotation.y=old.rotation.y;
+    rp._weaponMeshId=undefined;
+  }
+  // equipped weapon (absent on old clients -> unarmed)
+  rp.weaponId=(p.weapon&&WEAPONS[p.weapon])?p.weapon:null;
+  if(rp._weaponMeshId!==rp.weaponId){
+    rp._weaponMeshId=rp.weaponId;
+    attachWeaponToAvatar(rp.mesh,rp.weaponId);
   }
   const u=rp.mesh.userData;
   u.carryMesh.visible=!!p.carry;
@@ -5295,6 +6881,14 @@ function updateRemotes(dt){
       animateAvatar(rp.mesh,dt,rp.speedEst,rp.emote,rp.emoteT);
     }
     const u=rp.mesh.userData;
+    if(rp.swingT>0)rp.swingT-=dt;
+    if(u.weaponMesh)u.weaponMesh.visible=!!rp.weaponId&&!rp.inCar;
+    if(rp.weaponId&&!rp.inCar&&!u.carryMesh.visible&&rp.emote!=='wave'){
+      if(rp.swingT>0){
+        const t=1-rp.swingT/0.28;
+        u.armR.rotation.x=lerp(-2.65,-0.6,t*t);
+      }else u.armR.rotation.x=-1.28;
+    }
     if(u.bubble&&now>u.bubbleUntil){rp.mesh.remove(u.bubble);u.bubble=null;}
   });
   // presence broadcast ~8/sec
@@ -5408,6 +7002,7 @@ function loop(){
     updateNPCs(dt);
     updateRemotes(dt);
     updateCollisionSystems(dt);
+    updateWeapons(dt);
     updateInteract(dt);
     updateTiming(dt);
     updateProgress(dt);
@@ -5476,6 +7071,7 @@ function beginGame(){
   rebuildHomeInterior();
   autoArrangeFurnitureAfterMove();
   buildPlayerMesh();
+  refreshPlayerWeaponMesh();updateWeaponHud(true);
   spawnPlayerCar(false);
   parkVan();
   G.started=true;
