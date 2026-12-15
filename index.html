@@ -1,0 +1,2582 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>リアル生活ゲーム</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;background:#87ceeb;touch-action:none;user-select:none;-webkit-user-select:none}
+  #game{position:fixed;inset:0}
+  canvas{display:block}
+  .hidden{display:none!important}
+  /* ===== HUD ===== */
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+  #status{position:absolute;top:8px;left:8px;background:rgba(20,28,40,.72);color:#fff;border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.5;min-width:168px;backdrop-filter:blur(3px)}
+  #status .money{font-size:17px;font-weight:bold;color:#ffd94d}
+  .bar{height:8px;background:rgba(255,255,255,.25);border-radius:4px;margin:2px 0 5px;overflow:hidden}
+  .bar>div{height:100%;border-radius:4px;transition:width .3s}
+  #hungerFill{background:#ff9f43}#energyFill{background:#54d17a}
+  .barLabel{font-size:11px;opacity:.9}
+  #topRight{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+  #minimap{width:132px;height:132px;border-radius:12px;border:2px solid rgba(255,255,255,.7);background:rgba(30,50,35,.85)}
+  .hudBtn{pointer-events:auto;background:rgba(20,28,40,.78);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:10px;padding:7px 12px;font-size:13px;cursor:pointer}
+  .hudBtn:active{background:rgba(70,110,180,.9)}
+  #roomInfo{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:rgba(20,28,40,.65);color:#fff;border-radius:10px;padding:5px 12px;font-size:12px;white-space:nowrap}
+  /* job card */
+  #jobCard{position:absolute;top:44px;left:50%;transform:translateX(-50%);background:rgba(255,252,240,.96);color:#333;border:2px solid #e8a33d;border-radius:14px;padding:9px 16px;text-align:center;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+  #jobCard .order{font-size:12px;color:#b06a00;font-weight:bold}
+  #jobCard .step{font-size:17px;font-weight:bold;margin:2px 0}
+  #jobCard .sub{font-size:12px;color:#666}
+  #carryInfo{position:absolute;bottom:118px;left:50%;transform:translateX(-50%);background:rgba(20,28,40,.75);color:#ffe9a8;border-radius:10px;padding:5px 14px;font-size:13px}
+  /* prompt / action */
+  #prompt{position:absolute;bottom:170px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;border-radius:10px;padding:7px 16px;font-size:14px;white-space:nowrap}
+  #actionBtn{position:absolute;right:22px;bottom:96px;width:86px;height:86px;border-radius:50%;background:rgba(46,160,90,.92);color:#fff;font-size:16px;font-weight:bold;border:3px solid rgba(255,255,255,.8);pointer-events:auto;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+  #actionBtn:active{transform:scale(.94)}
+  #actionBtn:disabled{background:rgba(120,120,120,.6)}
+  .subBtns{position:absolute;right:18px;bottom:196px;display:flex;flex-direction:column;gap:8px}
+  .roundBtn{width:54px;height:54px;border-radius:50%;background:rgba(20,28,40,.75);color:#fff;border:2px solid rgba(255,255,255,.6);font-size:11px;pointer-events:auto;cursor:pointer}
+  /* joystick */
+  #joyBase{position:absolute;left:24px;bottom:70px;width:124px;height:124px;border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.45);pointer-events:auto}
+  #joyKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.75);transform:translate(-50%,-50%)}
+  /* chat */
+  #chatLog{position:absolute;left:10px;bottom:210px;width:min(320px,62vw);max-height:150px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:3px}
+  .chatMsg{background:rgba(0,0,0,.5);color:#fff;border-radius:8px;padding:4px 9px;font-size:12.5px;width:fit-content;max-width:100%;word-break:break-all}
+  .chatMsg b{color:#ffd94d}
+  .chatMsg.sys{background:rgba(40,80,140,.6);color:#cfe6ff}
+  #chatBar{position:absolute;left:10px;bottom:8px;display:flex;gap:6px;pointer-events:auto;width:min(340px,70vw)}
+  #chatInput{flex:1;border-radius:10px;border:1px solid rgba(255,255,255,.5);padding:10px;font-size:14px;background:rgba(255,255,255,.94)}
+  #chatSend{border-radius:10px;border:none;background:#2e75b6;color:#fff;padding:0 16px;font-size:14px;cursor:pointer}
+  #toast{position:absolute;top:16%;left:50%;transform:translateX(-50%);background:rgba(20,28,40,.88);color:#fff;border-radius:12px;padding:11px 22px;font-size:15px;text-align:center;max-width:90vw;transition:opacity .4s;z-index:30}
+  /* ===== overlays / panels ===== */
+  .overlay{position:fixed;inset:0;background:rgba(10,16,26,.55);z-index:40;display:flex;align-items:center;justify-content:center;padding:14px}
+  .panel{background:#fffdf6;border-radius:18px;padding:20px;width:min(460px,96vw);max-height:92vh;overflow-y:auto;box-shadow:0 10px 40px rgba(0,0,0,.4);color:#333}
+  .panel h2{font-size:20px;margin-bottom:6px}
+  .panel h3{font-size:15px;margin:14px 0 6px;color:#2e75b6}
+  .panel p{font-size:13.5px;line-height:1.65;color:#555}
+  .menuBtn{display:block;width:100%;text-align:left;background:#fff;border:2px solid #d8e2ee;border-radius:12px;padding:12px 14px;margin:7px 0;font-size:15px;cursor:pointer;color:#333}
+  .menuBtn:hover{border-color:#2e75b6;background:#f2f8ff}
+  .menuBtn small{display:block;font-size:12px;color:#888;margin-top:2px}
+  .menuBtn .price{float:right;font-weight:bold;color:#b06a00}
+  .primaryBtn{display:block;width:100%;background:#2ea05a;color:#fff;border:none;border-radius:12px;padding:14px;font-size:17px;font-weight:bold;cursor:pointer;margin-top:12px}
+  .primaryBtn:active{transform:scale(.98)}
+  .grayBtn{display:block;width:100%;background:#e8ecf1;color:#444;border:none;border-radius:12px;padding:12px;font-size:15px;cursor:pointer;margin-top:8px}
+  input[type=text]{width:100%;border:2px solid #d8e2ee;border-radius:10px;padding:11px;font-size:16px;margin:5px 0 10px}
+  label.f{font-size:13px;font-weight:bold;color:#555}
+  .swatches{display:flex;gap:9px;margin:6px 0 12px;flex-wrap:wrap}
+  .sw{width:40px;height:40px;border-radius:50%;border:3px solid transparent;cursor:pointer}
+  .sw.sel{border-color:#333;transform:scale(1.12)}
+  .goalRow{display:flex;justify-content:space-between;padding:7px 2px;border-bottom:1px dashed #ddd;font-size:14px}
+  .goalRow.done{color:#999;text-decoration:line-through}
+  .playerRow{display:flex;align-items:center;gap:9px;padding:8px 2px;border-bottom:1px dashed #ddd;font-size:14.5px}
+  .dot{width:16px;height:16px;border-radius:50%;flex:none;border:2px solid #fff;box-shadow:0 0 0 1px #ccc}
+  .playerRow button{margin-left:auto;background:#2e75b6;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer}
+  /* timing bar */
+  #timingWrap{position:fixed;left:50%;bottom:250px;transform:translateX(-50%);width:min(420px,90vw);background:rgba(20,28,40,.9);border-radius:14px;padding:14px 16px;z-index:35;color:#fff;text-align:center}
+  #timingBar{position:relative;height:26px;background:linear-gradient(90deg,#c0392b,#e8a33d 35%,#54d17a 45%,#54d17a 60%,#e8a33d 70%,#c0392b);border-radius:8px;margin:9px 0}
+  #timingNeedle{position:absolute;top:-4px;width:5px;height:34px;background:#fff;border-radius:3px;box-shadow:0 0 6px #000}
+  #timingBtn{background:#e8a33d;color:#fff;border:none;border-radius:10px;padding:11px 34px;font-size:16px;font-weight:bold;cursor:pointer}
+  #progressWrap{position:fixed;left:50%;bottom:250px;transform:translateX(-50%);width:min(340px,86vw);background:rgba(20,28,40,.88);border-radius:14px;padding:14px 16px;z-index:35;color:#fff;text-align:center;font-size:14px}
+  #progressBar{height:14px;background:rgba(255,255,255,.25);border-radius:7px;margin-top:9px;overflow:hidden}
+  #progressFill{height:100%;width:0;background:#54d17a;border-radius:7px}
+  #startScreen{background:linear-gradient(180deg,#7ec8f7 0%,#bfe8ff 55%,#8fd18a 100%);z-index:60}
+  #startScreen .panel{text-align:left}
+  .title{font-size:27px;font-weight:bold;text-align:center;color:#1d4e79;margin-bottom:2px}
+  .subtitle{text-align:center;font-size:13px;color:#666;margin-bottom:14px}
+  #connStatus{text-align:center;font-size:13px;color:#b06a00;min-height:19px;margin-top:8px}
+  @media (max-width:640px){
+    #status{min-width:138px;font-size:12px;padding:6px 9px}
+    #minimap{width:96px;height:96px}
+    #chatLog{bottom:206px}
+    #jobCard .step{font-size:15px}
+  }
+</style>
+</head>
+<body>
+<div id="game"></div>
+
+<div id="hud" class="hidden">
+  <div id="status">
+    <div id="clockLine">1日目 08:00 ☀️</div>
+    <div class="money" id="moneyLine">¥30,000</div>
+    <div class="barLabel">満腹</div><div class="bar"><div id="hungerFill" style="width:80%"></div></div>
+    <div class="barLabel">体力</div><div class="bar"><div id="energyFill" style="width:90%"></div></div>
+    <div id="skillLine" style="font-size:11.5px;opacity:.9"></div>
+  </div>
+  <div id="roomInfo" class="hidden"></div>
+  <div id="topRight">
+    <canvas id="minimap" width="264" height="264"></canvas>
+    <button class="hudBtn" id="onlineBtn">👥 オンライン 1人</button>
+    <button class="hudBtn" id="menuBtn">📋 メニュー</button>
+  </div>
+  <div id="jobCard" class="hidden">
+    <div class="order" id="jobOrder"></div>
+    <div class="step" id="jobStep"></div>
+    <div class="sub" id="jobSub"></div>
+  </div>
+  <div id="carryInfo" class="hidden"></div>
+  <div id="prompt" class="hidden"></div>
+  <div id="chatLog"></div>
+  <div id="chatBar">
+    <input id="chatInput" type="text" placeholder="チャット…" maxlength="80">
+    <button id="chatSend">送信</button>
+  </div>
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <div class="subBtns">
+    <button class="roundBtn" id="waveBtn">👋<br>振る</button>
+    <button class="roundBtn" id="jumpBtn">⬆<br>跳ぶ</button>
+  </div>
+  <button id="actionBtn">アクション</button>
+  <div id="toast" class="hidden"></div>
+</div>
+
+<div id="timingWrap" class="hidden">
+  <div id="timingLabel" style="font-weight:bold">タイミングよく止めよう！</div>
+  <div id="timingBar"><div id="timingNeedle"></div></div>
+  <button id="timingBtn">止める！</button>
+</div>
+<div id="progressWrap" class="hidden">
+  <div id="progressLabel">作業中…</div>
+  <div id="progressBar"><div id="progressFill"></div></div>
+</div>
+
+<div id="panelOverlay" class="overlay hidden"><div class="panel" id="panelBody"></div></div>
+
+<div id="startScreen" class="overlay">
+  <div class="panel">
+    <div class="title">🏙️ リアル生活ゲーム</div>
+    <div class="subtitle">街で暮らして、働いて、遊んで。友達と同じ街に集まろう</div>
+    <label class="f">名前</label>
+    <input type="text" id="nameInput" placeholder="例：ほろ" maxlength="12">
+    <label class="f">服の色</label>
+    <div class="swatches" id="swatches"></div>
+    <label class="f">部屋コード（友達と合わせる）</label>
+    <input type="text" id="roomInput" placeholder="空欄で新しい部屋を作る" maxlength="24">
+    <button class="primaryBtn" id="startBtn">▶ 街へ入る</button>
+    <button class="grayBtn" id="soloBtn">一人で遊ぶ</button>
+    <div id="connStatus"></div>
+    <p style="margin-top:10px;font-size:12.5px">
+      操作：WASD／ジョイスティックで移動、マウス・指ドラッグでカメラ、Eキー／緑ボタンでアクション、Spaceでジャンプ。<br>
+      仕事は店の中を実際に歩いて働くシフト制。生活データはこのブラウザに自動保存されます。
+    </p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+'use strict';
+/* ============================================================
+   リアル生活ゲーム (single-file, Three.js + PeerJS)
+   ============================================================ */
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const rand=(a,b)=>a+Math.random()*(b-a);
+const randi=(a,b)=>Math.floor(rand(a,b+1));
+const pick=arr=>arr[Math.floor(Math.random()*arr.length)];
+const shuffle=arr=>{const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+const yen=n=>'¥'+Math.round(n).toLocaleString('ja-JP');
+const dist2d=(ax,az,bx,bz)=>Math.hypot(ax-bx,az-bz);
+function angleLerp(a,b,t){let d=(b-a)%(Math.PI*2);if(d>Math.PI)d-=Math.PI*2;if(d<-Math.PI)d+=Math.PI*2;return a+d*t;}
+
+/* ---------- audio (tiny beeps) ---------- */
+let AC=null;
+function beep(f,dur,type,vol){try{
+  if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();
+  const o=AC.createOscillator(),g=AC.createGain();
+  o.type=type||'sine';o.frequency.value=f;
+  g.gain.setValueAtTime(vol||0.06,AC.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001,AC.currentTime+(dur||0.12));
+  o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+(dur||0.12));
+}catch(e){}}
+const sfx={
+  ok(){beep(880,.1);setTimeout(()=>beep(1320,.12),70);},
+  good(){[660,880,1100,1320].forEach((f,i)=>setTimeout(()=>beep(f,.13),i*80));},
+  bad(){beep(180,.22,'square',.045);},
+  coin(){beep(1560,.08);setTimeout(()=>beep(2090,.16),60);},
+  step(){beep(rand(90,120),.05,'triangle',.02);}
+};
+
+/* ---------- persistent save (per player name) ---------- */
+const SAVE_PREFIX='realLifeGameSave:';
+function defaultSave(){return{
+  money:30000,day:1,minutes:8*60,hunger:80,energy:90,
+  skills:{work:0,fish:0,body:0,mind:0},
+  carOwned:false,carColor:0x2e75b6,rentCarUntilDay:0,
+  goalsDone:{},stats:{jobs:0,deliveries:0,fishJobs:0,earned:0},
+  lastRentDay:1
+};}
+let S=defaultSave();
+function saveKey(){return SAVE_PREFIX+(G.name||'player');}
+function loadSave(){try{const raw=localStorage.getItem(saveKey());
+  if(raw){const d=JSON.parse(raw);S=Object.assign(defaultSave(),d);
+    S.skills=Object.assign(defaultSave().skills,d.skills||{});
+    S.stats=Object.assign(defaultSave().stats,d.stats||{});return true;}
+}catch(e){}return false;}
+function saveGame(){try{localStorage.setItem(saveKey(),JSON.stringify(S));}catch(e){}}
+
+/* ---------- global game state ---------- */
+const G={
+  started:false,name:'',color:0x2e75b6,room:'',solo:false,
+  scene:'town',            // 'town' or place id
+  pos:new THREE.Vector3(3,0,9),ry:Math.PI,vy:0,onGround:true,
+  camYaw:0,camPitch:0.42,
+  inCar:false,carSpeed:0,carRy:0,
+  carry:null,              // {label,color}
+  job:null,                // active shift
+  weather:'sunny',weatherTimer:0,
+  interactTarget:null,     // {label,action,station?}
+  busy:false,              // progress/timing overlay open
+  emote:null,emoteT:0,
+  saveTimer:0,stepTimer:0
+};
+const CLOTH_COLORS=[0x2e75b6,0xd64545,0x3aa655,0xf2b134,0x8e5bb5,0xef7fb1,0x35b5b2,0xf5f5f5,0x333a45,0xe67e22];
+/* ============================================================
+   Three.js scene
+   ============================================================ */
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+$('game').appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+scene.fog=new THREE.Fog(0x87ceeb,70,190);
+const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,0.1,400);
+const hemi=new THREE.HemisphereLight(0xcfe8ff,0x6a8f5a,0.75);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff2d8,1.05);
+sun.position.set(40,60,25);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-75;sun.shadow.camera.right=75;
+sun.shadow.camera.top=75;sun.shadow.camera.bottom=-75;
+scene.add(sun);scene.add(sun.target);
+
+function mat(color,opts){return new THREE.MeshLambertMaterial(Object.assign({color},opts||{}));}
+function box(w,h,d,color,x,y,z,parent,shadow){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));
+  m.position.set(x,y,z);if(shadow!==false){m.castShadow=true;m.receiveShadow=true;}
+  (parent||scene).add(m);return m;
+}
+function signTexture(text,bg,fg){
+  const c=document.createElement('canvas');c.width=512;c.height=112;
+  const x=c.getContext('2d');
+  x.fillStyle=bg;x.fillRect(0,0,512,112);
+  x.strokeStyle='rgba(255,255,255,.85)';x.lineWidth=6;x.strokeRect(5,5,502,102);
+  x.fillStyle=fg||'#ffffff';x.font='bold 52px "Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif';
+  x.textAlign='center';x.textBaseline='middle';
+  x.fillText(text,256,60,480);
+  const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;
+}
+function labelSprite(text,scale,bg){
+  const c=document.createElement('canvas');c.width=320;c.height=84;
+  const x=c.getContext('2d');
+  x.fillStyle=bg||'rgba(15,25,40,0.72)';
+  const r=20;x.beginPath();
+  x.moveTo(r,4);x.lineTo(320-r,4);x.quadraticCurveTo(316,4,316,r);
+  x.lineTo(316,84-r);x.quadraticCurveTo(316,80,320-r,80);
+  x.lineTo(r,80);x.quadraticCurveTo(4,80,4,84-r);
+  x.lineTo(4,r);x.quadraticCurveTo(4,4,r,4);x.fill();
+  x.fillStyle='#fff';x.font='bold 40px "Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif';
+  x.textAlign='center';x.textBaseline='middle';x.fillText(text,160,45,300);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthTest:false}));
+  const s=scale||1;sp.scale.set(2.6*s,0.68*s,1);sp.renderOrder=20;
+  return sp;
+}
+
+/* ---------- places (16) ---------- */
+/* facing: direction the door faces ('S'=+z,'N'=-z,'E'=+x,'W'=-x) */
+const PLACES=[
+ {id:'home',      name:'自宅',        x:-33,z:-33,w:11,d:10,h:6, color:0xf3e2c7,roof:0xb5563c,sign:'#8a5a2b',facing:'E'},
+ {id:'library',   name:'図書館',      x:-16,z:-34,w:13,d:10,h:8, color:0xd9c9a8,roof:0x6b7f59,sign:'#4a6741',facing:'S'},
+ {id:'lessons',   name:'習い事',      x:-34,z:-16,w:11,d:10,h:7, color:0xf6d8e0,roof:0x9b5b7a,sign:'#9b5b7a',facing:'E'},
+ {id:'hospital',  name:'病院',        x:-16,z:-16,w:14,d:11,h:11,color:0xf2f5f7,roof:0x7fb3c8,sign:'#2e7fa8',facing:'E'},
+ {id:'office',    name:'オフィス',    x:17, z:-34,w:15,d:12,h:20,color:0xb9c9d6,roof:0x54677a,sign:'#33506e',facing:'S',job:'office'},
+ {id:'super',     name:'スーパー',    x:36, z:-19,w:17,d:13,h:8, color:0xf7ead1,roof:0x3f9e4d,sign:'#2c7a38',facing:'W',job:'super'},
+ {id:'konbini',   name:'コンビニ',    x:15, z:-15,w:12,d:9, h:5.5,color:0xffffff,roof:0x2e75b6,sign:'#1d5fa8',facing:'W',job:'konbini'},
+ {id:'clothes',   name:'服屋',        x:36, z:-36,w:12,d:10,h:7, color:0xead9f2,roof:0x7a4a9b,sign:'#7a4a9b',facing:'S'},
+ {id:'restaurant',name:'レストラン',  x:-16,z:16, w:14,d:11,h:7, color:0xf6e3c5,roof:0xc0392b,sign:'#a83226',facing:'E',job:'restaurant'},
+ {id:'cafe',      name:'カフェ',      x:-34,z:16, w:12,d:10,h:6, color:0xe8d5b5,roof:0x7a5230,sign:'#7a5230',facing:'E',job:'cafe'},
+ {id:'gym',       name:'ジム',        x:-16,z:35, w:14,d:11,h:8, color:0xd6e4ea,roof:0xe67e22,sign:'#c05f10',facing:'N'},
+ {id:'game',      name:'ゲームセンター',x:-35,z:35,w:14,d:11,h:8, color:0x3a3f5c,roof:0x23263d,sign:'#d6336c',facing:'N'},
+ {id:'carshop',   name:'カーショップ',x:17, z:17, w:16,d:12,h:7, color:0xdfe7ee,roof:0x34495e,sign:'#22384f',facing:'W'},
+ {id:'station',   name:'駅',          x:38, z:36, w:16,d:10,h:9, color:0xe6ddcb,roof:0x5d6d7e,sign:'#40536b',facing:'N'},
+ {id:'park',      name:'公園',        x:36, z:12, w:18,d:15,h:0, color:0x7ec850,roof:0,sign:'#3d8b37',facing:'W',open:true},
+ {id:'river',     name:'川の釣り場',  x:12, z:44, w:16,d:4, h:0, color:0x4aa3d8,roof:0,sign:'#1d6fa8',facing:'N',open:true}
+];
+const placeById={};PLACES.forEach(p=>placeById[p.id]=p);
+const townColliders=[];   // {minX,maxX,minZ,maxZ}
+function addCollider(cx,cz,w,d,list){(list||townColliders).push({minX:cx-w/2,maxX:cx+w/2,minZ:cz-d/2,maxZ:cz+d/2});}
+function doorPos(p){
+  const m=0.6;
+  if(p.facing==='S')return{x:p.x,z:p.z+p.d/2+m,ry:0};
+  if(p.facing==='N')return{x:p.x,z:p.z-p.d/2-m,ry:Math.PI};
+  if(p.facing==='E')return{x:p.x+p.w/2+m,z:p.z,ry:Math.PI/2};
+  return{x:p.x-p.w/2-m,z:p.z,ry:-Math.PI/2};
+}
+
+/* ---------- town geometry ---------- */
+const townGroup=new THREE.Group();scene.add(townGroup);
+(function buildTown(){
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(240,240),mat(0x79b657));
+  ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;townGroup.add(ground);
+  // roads (cross + ring segments)
+  const roadMat=mat(0x3c4148),walkMat=mat(0xb9bec6);
+  function road(w,d,x,z){
+    const r=new THREE.Mesh(new THREE.PlaneGeometry(w,d),roadMat);
+    r.rotation.x=-Math.PI/2;r.position.set(x,0.02,z);r.receiveShadow=true;townGroup.add(r);
+    // center dashes
+    const horiz=w>d,len=horiz?w:d;
+    for(let i=-len/2+2;i<len/2-1;i+=4){
+      const dash=new THREE.Mesh(new THREE.PlaneGeometry(horiz?2:0.28,horiz?0.28:2),mat(0xf5f0d0));
+      dash.rotation.x=-Math.PI/2;
+      dash.position.set(horiz?x+i:x,0.035,horiz?z:z+i);townGroup.add(dash);
+    }
+  }
+  road(112,9,0,0);road(9,112,0,0);
+  road(112,7,0,-25);road(112,7,0,26);
+  road(7,112,-25,0);road(7,112,26,0);
+  // plaza
+  const plaza=new THREE.Mesh(new THREE.CircleGeometry(8.5,36),walkMat);
+  plaza.rotation.x=-Math.PI/2;plaza.position.set(0,0.03,0);plaza.receiveShadow=true;townGroup.add(plaza);
+  const fountain=new THREE.Mesh(new THREE.CylinderGeometry(2.4,2.7,0.8,24),mat(0x9db8c8));
+  fountain.position.set(0,0.4,0);fountain.castShadow=true;townGroup.add(fountain);
+  const water=new THREE.Mesh(new THREE.CylinderGeometry(2.15,2.15,0.15,24),mat(0x4aa3d8));
+  water.position.set(0,0.82,0);townGroup.add(water);
+  const spout=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.3,1.6,10),mat(0x9db8c8));
+  spout.position.set(0,1.4,0);townGroup.add(spout);
+  addCollider(0,0,5.6,5.6);
+  // river (south)
+  const river=new THREE.Mesh(new THREE.PlaneGeometry(150,11),mat(0x3f96d4));
+  river.rotation.x=-Math.PI/2;river.position.set(0,0.04,52);townGroup.add(river);
+  const bank=new THREE.Mesh(new THREE.PlaneGeometry(150,2.4),mat(0xd9c79a));
+  bank.rotation.x=-Math.PI/2;bank.position.set(0,0.03,45.6);townGroup.add(bank);
+  const bridge=box(7,0.5,13,0x9a7b55,0,0.35,52,townGroup);
+  bridge.receiveShadow=true;
+  addCollider(-40,52,73,11);addCollider(40,52,73,11); // water blocks, bridge gap at x∈[-3.5,3.5]
+  // buildings
+  PLACES.forEach(p=>{
+    if(p.open){
+      // sign post
+      const post=box(0.18,2.6,0.18,0x6b5233,p.x-p.w/2+1,1.3,p.z-p.d/2+1,townGroup);
+      const board=new THREE.Mesh(new THREE.BoxGeometry(4.6,1.05,0.18),
+        [mat(0x8a6b45),mat(0x8a6b45),mat(0x8a6b45),mat(0x8a6b45),
+         new THREE.MeshLambertMaterial({map:signTexture(p.name,p.sign)}),mat(0x8a6b45)]);
+      board.position.set(p.x-p.w/2+1,2.9,p.z-p.d/2+1);board.castShadow=true;townGroup.add(board);
+      if(p.id==='park'){
+        const lawn=new THREE.Mesh(new THREE.PlaneGeometry(p.w,p.d),mat(0x8fd45e));
+        lawn.rotation.x=-Math.PI/2;lawn.position.set(p.x,0.025,p.z);lawn.receiveShadow=true;townGroup.add(lawn);
+        for(let i=0;i<7;i++)makeTree(p.x+rand(-p.w/2+2,p.w/2-2),p.z+rand(-p.d/2+2,p.d/2-2),rand(.9,1.4));
+        for(let i=0;i<3;i++){const bx=p.x-5+i*5,bz=p.z+3;
+          box(2.2,0.14,0.6,0x9a7b55,bx,0.5,bz,townGroup);
+          box(2.2,0.5,0.12,0x9a7b55,bx,0.85,bz+0.3,townGroup);
+          box(0.14,0.5,0.55,0x666666,bx-0.9,0.25,bz,townGroup);
+          box(0.14,0.5,0.55,0x666666,bx+0.9,0.25,bz,townGroup);}
+        const pond=new THREE.Mesh(new THREE.CircleGeometry(3,26),mat(0x5db2e0));
+        pond.rotation.x=-Math.PI/2;pond.position.set(p.x+4.5,0.04,p.z-3.5);townGroup.add(pond);
+      }
+      return;
+    }
+    const g=new THREE.Group();g.position.set(p.x,0,p.z);townGroup.add(g);
+    const body=box(p.w,p.h,p.d,p.color,0,p.h/2,0,g);
+    box(p.w+0.7,0.55,p.d+0.7,p.roof,0,p.h+0.27,0,g);
+    if(p.id==='home'){ // pitched roof hint
+      const roof=new THREE.Mesh(new THREE.ConeGeometry(Math.max(p.w,p.d)*0.72,2.6,4),mat(p.roof));
+      roof.position.y=p.h+1.6;roof.rotation.y=Math.PI/4;roof.castShadow=true;g.add(roof);
+    }
+    // windows
+    const winMat=new THREE.MeshLambertMaterial({color:0xbfe0f2,emissive:0x223344});
+    p._winMat=winMat;
+    const floors=Math.max(1,Math.floor(p.h/3));
+    for(let f=0;f<floors;f++)for(let i=0;i<Math.floor(p.w/2.6);i++){
+      const wx=-p.w/2+1.6+i*2.6,wy=1.9+f*3;
+      if(wy>p.h-0.8)continue;
+      [[wx,p.d/2+0.03,0],[wx,-p.d/2-0.03,Math.PI]].forEach(([x,z,ry])=>{
+        const win=new THREE.Mesh(new THREE.PlaneGeometry(1.4,1.5),winMat);
+        win.position.set(x,wy,z);win.rotation.y=ry;g.add(win);
+      });
+    }
+    // door + sign on facing side
+    const dp=doorPos(p);
+    const local={x:dp.x-p.x,z:dp.z-p.z};
+    const door=box(1.7,2.7,0.16,0x4a3826,local.x*0.94,1.35,local.z*0.94,g);
+    door.rotation.y=dp.ry;
+    const sign=new THREE.Mesh(new THREE.BoxGeometry(Math.min(p.w-1,8.5),1.25,0.22),
+      [mat(0x555555),mat(0x555555),mat(0x555555),mat(0x555555),
+       new THREE.MeshLambertMaterial({map:signTexture(p.name,p.sign)}),mat(0x555555)]);
+    const so=0.35;
+    sign.position.set(local.x+(p.facing==='E'?so:p.facing==='W'?-so:0),p.h-0.4,
+                      local.z+(p.facing==='S'?so:p.facing==='N'?-so:0));
+    sign.rotation.y=dp.ry;sign.castShadow=true;g.add(sign);
+    // awning for shops
+    if(['konbini','cafe','restaurant','super','clothes'].includes(p.id)){
+      const aw=box(4.6,0.14,1.7,p.roof,local.x+(p.facing==='E'?0.9:p.facing==='W'?-0.9:0),3.1,
+                   local.z+(p.facing==='S'?0.9:p.facing==='N'?-0.9:0),g);
+      aw.rotation.y=dp.ry;
+    }
+    addCollider(p.x,p.z,p.w+0.4,p.d+0.4);
+  });
+  // trees & lamps along roads
+  for(let i=0;i<26;i++){
+    const side=pick([-1,1]),along=rand(-50,50);
+    if(Math.random()<0.5)makeTree(along,side*6.4,rand(.8,1.25));
+    else makeTree(side*6.4,along,rand(.8,1.25));
+  }
+  window._lampMats=[];
+  for(let i=-3;i<=3;i++){makeLamp(i*15,5.6);makeLamp(i*15,-5.6);makeLamp(5.6,i*15);makeLamp(-5.6,i*15);}
+  // station platform + train hint
+  box(20,0.7,4,0xb9bec6,38,0.35,43.5,townGroup);
+  const train=box(17,3.1,3,0x3f7fbf,38,2.2,46.5,townGroup);
+  box(17.2,0.5,3.2,0xd64545,38,3.4,46.5,townGroup);
+  addCollider(38,45,20,6);
+  // boundary hedges
+  [[0,-58,120,2],[0,61,120,2],[-58,0,2,120],[58,0,2,120]].forEach(([x,z,w,d])=>{
+    box(w,1.6,d,0x4e8a3f,x,0.8,z,townGroup);addCollider(x,z,w,d);
+  });
+})();
+function makeTree(x,z,s){
+  const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(s||1);townGroup.add(g);
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.24,1.5,8),mat(0x7a5230));
+  trunk.position.y=0.75;trunk.castShadow=true;g.add(trunk);
+  const leaf=new THREE.Mesh(new THREE.SphereGeometry(1.35,12,10),mat(pick([0x4e9e45,0x5cb350,0x3f8a3a])));
+  leaf.position.y=2.5;leaf.castShadow=true;g.add(leaf);
+  const leaf2=new THREE.Mesh(new THREE.SphereGeometry(0.9,10,8),mat(0x6cc05c));
+  leaf2.position.set(0.7,3.2,0.3);leaf2.castShadow=true;g.add(leaf2);
+  addCollider(x,z,0.7,0.7);
+  return g;
+}
+function makeLamp(x,z){
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,3.6,8),mat(0x555c66));
+  pole.position.set(x,1.8,z);pole.castShadow=true;townGroup.add(pole);
+  const lm=new THREE.MeshLambertMaterial({color:0xfff6cc,emissive:0x000000});
+  const bulb=new THREE.Mesh(new THREE.SphereGeometry(0.24,10,8),lm);
+  bulb.position.set(x,3.7,z);townGroup.add(bulb);
+  window._lampMats.push(lm);
+}
+/* rain */
+const rainGeo=new THREE.BufferGeometry();
+{const N=900,pos=new Float32Array(N*3);
+ for(let i=0;i<N;i++){pos[i*3]=rand(-45,45);pos[i*3+1]=rand(0,30);pos[i*3+2]=rand(-45,45);}
+ rainGeo.setAttribute('position',new THREE.BufferAttribute(pos,3));}
+const rain=new THREE.Points(rainGeo,new THREE.PointsMaterial({color:0xaaccee,size:0.14,transparent:true,opacity:0.75}));
+rain.visible=false;scene.add(rain);
+
+/* glowing job marker */
+const marker=new THREE.Group();
+const markerRing=new THREE.Mesh(new THREE.TorusGeometry(1.05,0.09,10,36),
+  new THREE.MeshBasicMaterial({color:0x39e75f}));
+markerRing.rotation.x=Math.PI/2;markerRing.position.y=0.12;marker.add(markerRing);
+const markerArrow=new THREE.Mesh(new THREE.ConeGeometry(0.42,1.0,4),
+  new THREE.MeshBasicMaterial({color:0xffd94d}));
+markerArrow.rotation.x=Math.PI;markerArrow.position.y=2.9;marker.add(markerArrow);
+const markerLight=new THREE.PointLight(0x39e75f,0.9,7);markerLight.position.y=1.6;marker.add(markerLight);
+marker.visible=false;scene.add(marker);
+let markerTarget=null; // {x,z}
+/* ============================================================
+   Avatars / NPCs / cars
+   ============================================================ */
+function makeAvatar(color,name,isPlayer){
+  const g=new THREE.Group();
+  const skin=0xf2c49b;
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(0.30,0.36,0.78,12),mat(color));
+  body.position.y=1.02;body.castShadow=true;g.add(body);
+  const belt=box(0.62,0.14,0.62,0x333a45,0,0.66,0,g);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.30,16,14),mat(skin));
+  head.position.y=1.72;head.castShadow=true;g.add(head);
+  const hair=new THREE.Mesh(new THREE.SphereGeometry(0.315,16,10,0,Math.PI*2,0,Math.PI*0.52),mat(0x3a2a1c));
+  hair.position.y=1.76;g.add(hair);
+  // eyes
+  [-0.11,0.11].forEach(x=>{const e=new THREE.Mesh(new THREE.SphereGeometry(0.035,8,8),mat(0x222222));
+    e.position.set(x,1.74,0.28);g.add(e);});
+  const legL=box(0.2,0.62,0.24,0x3c4a63,-0.16,0.31,0,g);
+  const legR=box(0.2,0.62,0.24,0x3c4a63, 0.16,0.31,0,g);
+  legL.geometry.translate(0,-0.24,0);legL.position.y=0.62;
+  legR.geometry.translate(0,-0.24,0);legR.position.y=0.62;
+  const armL=box(0.16,0.62,0.2,color,-0.46,1.32,0,g);
+  const armR=box(0.16,0.62,0.2,color, 0.46,1.32,0,g);
+  armL.geometry.translate(0,-0.24,0);armR.geometry.translate(0,-0.24,0);
+  const handL=new THREE.Mesh(new THREE.SphereGeometry(0.09,8,8),mat(skin));
+  handL.position.set(0,-0.52,0);armL.add(handL);
+  const handR=handL.clone();armR.add(handR);
+  // cap (shown during shifts)
+  const cap=new THREE.Group();
+  const capTop=new THREE.Mesh(new THREE.SphereGeometry(0.33,14,8,0,Math.PI*2,0,Math.PI*0.5),mat(0xffffff));
+  cap.add(capTop);
+  const brim=box(0.44,0.05,0.3,0xffffff,0,0.02,0.36,cap);
+  cap.position.y=1.86;cap.visible=false;g.add(cap);
+  // carry item (held in front)
+  const carryMesh=box(0.52,0.34,0.4,0xffffff,0,1.05,0.52,g);
+  carryMesh.visible=false;
+  let nameSprite=null,bubble=null;
+  if(name){
+    nameSprite=labelSprite(name,isPlayer?0.9:0.95);
+    nameSprite.position.y=2.42;g.add(nameSprite);
+  }
+  g.userData={body,head,legL,legR,armL,armR,cap,carryMesh,nameSprite,
+              walkPhase:rand(0,6),bubble,bubbleUntil:0};
+  scene.add(g);
+  return g;
+}
+function animateAvatar(g,dt,speed,emote,emoteT){
+  const u=g.userData;
+  if(speed>0.25){
+    u.walkPhase+=dt*speed*2.6;
+    const s=Math.sin(u.walkPhase)*clamp(speed/4.2,0.4,1)*0.75;
+    u.legL.rotation.x=s;u.legR.rotation.x=-s;
+    if(!u.carryMesh.visible){u.armL.rotation.x=-s*0.85;u.armR.rotation.x=s*0.85;}
+  }else{
+    u.legL.rotation.x*=0.8;u.legR.rotation.x*=0.8;
+    if(!u.carryMesh.visible){u.armL.rotation.x*=0.8;u.armR.rotation.x*=0.8;}
+  }
+  if(u.carryMesh.visible){ // both arms forward holding item
+    u.armL.rotation.x=-1.15;u.armR.rotation.x=-1.15;
+    u.armL.rotation.z=0.35;u.armR.rotation.z=-0.35;
+  }else{u.armL.rotation.z=0.08;u.armR.rotation.z=-0.08;}
+  if(emote==='wave'){
+    u.armR.rotation.x=-2.7+Math.sin(emoteT*14)*0.45;u.armR.rotation.z=-0.4;
+  }
+}
+function setBubble(g,text){
+  const u=g.userData;
+  if(u.bubble){g.remove(u.bubble);u.bubble.material.map.dispose();u.bubble.material.dispose();}
+  const sp=labelSprite(text.length>16?text.slice(0,16)+'…':text,1.05,'rgba(255,255,255,0.95)');
+  // recolor text dark: redraw
+  const c=sp.material.map.image,x=c.getContext('2d');
+  x.fillStyle='#222';x.font='bold 36px "Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif';
+  x.textAlign='center';x.textBaseline='middle';
+  x.fillText(text.length>16?text.slice(0,16)+'…':text,160,45,300);
+  sp.material.map.needsUpdate=true;
+  sp.position.y=3.15;g.add(sp);u.bubble=sp;u.bubbleUntil=performance.now()+4200;
+}
+
+const playerMeshHolder={mesh:null};
+function buildPlayerMesh(){
+  if(playerMeshHolder.mesh)scene.remove(playerMeshHolder.mesh);
+  playerMeshHolder.mesh=makeAvatar(G.color,G.name,true);
+  playerMeshHolder.mesh.position.copy(G.pos);
+  playerMeshHolder.mesh.rotation.y=G.ry;
+}
+function setCarry(label,color){
+  G.carry=label?{label,color:color||0xffffff}:null;
+  const u=playerMeshHolder.mesh&&playerMeshHolder.mesh.userData;
+  if(u){u.carryMesh.visible=!!label;
+    if(label)u.carryMesh.material=mat(color||0xffffff);}
+  const ci=$('carryInfo');
+  if(label){ci.textContent='🤲 持っている物：'+label;ci.classList.remove('hidden');}
+  else ci.classList.add('hidden');
+}
+
+/* NPC pedestrians */
+const npcs=[];
+(function makeNPCs(){
+  const routes=[
+    [[-46,-6],[46,-6],[46,6],[-46,6]],
+    [[-6,-46],[-6,46],[6,46],[6,-46]],
+    [[-46,-25],[45,-25],[45,26],[-46,26]],
+    [[-25,-46],[-25,43],[26,43],[26,-46]]
+  ];
+  for(let i=0;i<14;i++){
+    const mesh=makeAvatar(pick(CLOTH_COLORS),null,false);
+    const route=routes[i%routes.length];
+    const seg=randi(0,3),t=Math.random();
+    const a=route[seg],b=route[(seg+1)%4];
+    mesh.position.set(lerp(a[0],b[0],t),0,lerp(a[1],b[1],t));
+    npcs.push({mesh,route,seg,speed:rand(1.1,1.9)});
+  }
+})();
+/* traffic cars */
+function makeCarMesh(color){
+  const g=new THREE.Group();
+  const bodyM=box(1.85,0.62,4.1,color,0,0.62,0,g);
+  const cabin=box(1.65,0.58,2.1,0x22303e,0,1.18,-0.15,g);
+  box(1.7,0.1,2.2,color,0,1.5,-0.15,g);
+  [[-0.82,1.35],[0.82,1.35],[-0.82,-1.35],[0.82,-1.35]].forEach(([x,z])=>{
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.37,0.37,0.26,14),mat(0x1c1f24));
+    w.rotation.z=Math.PI/2;w.position.set(x,0.37,z);w.castShadow=true;g.add(w);
+  });
+  [-0.6,0.6].forEach(x=>{
+    const hl=new THREE.Mesh(new THREE.SphereGeometry(0.13,8,8),
+      new THREE.MeshBasicMaterial({color:0xfff2b0}));
+    hl.position.set(x,0.68,2.06);g.add(hl);
+    const tl=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.14,0.06),
+      new THREE.MeshBasicMaterial({color:0xd64545}));
+    tl.position.set(x,0.72,-2.06);g.add(tl);
+  });
+  g.userData.bodyMat=bodyM.material;
+  scene.add(g);
+  return g;
+}
+const traffic=[];
+(function makeTraffic(){
+  const lanes=[
+    {axis:'x',fixed:-2.3,dir:1},{axis:'x',fixed:2.3,dir:-1},
+    {axis:'z',fixed:2.3,dir:1},{axis:'z',fixed:-2.3,dir:-1},
+    {axis:'x',fixed:-27.3,dir:1},{axis:'x',fixed:28.3,dir:-1}
+  ];
+  for(let i=0;i<8;i++){
+    const lane=lanes[i%lanes.length];
+    const mesh=makeCarMesh(pick([0xd64545,0x2e75b6,0xf2f2f2,0xf2b134,0x3aa655,0x8e5bb5,0x333a45]));
+    const along=rand(-48,48);
+    traffic.push({mesh,lane,along,speed:rand(6,9.5)});
+  }
+})();
+function updateNPCs(dt){
+  npcs.forEach(n=>{
+    const target=n.route[(n.seg+1)%4];
+    const p=n.mesh.position;
+    const dx=target[0]-p.x,dz=target[1]-p.z,d=Math.hypot(dx,dz);
+    if(d<0.6){n.seg=(n.seg+1)%4;return;}
+    p.x+=dx/d*n.speed*dt;p.z+=dz/d*n.speed*dt;
+    n.mesh.rotation.y=angleLerp(n.mesh.rotation.y,Math.atan2(dx,dz),dt*6);
+    animateAvatar(n.mesh,dt,n.speed,null,0);
+  });
+  traffic.forEach(t=>{
+    t.along+=t.lane.dir*t.speed*dt;
+    if(t.along>54)t.along=-54;if(t.along<-54)t.along=54;
+    if(t.lane.axis==='x'){
+      t.mesh.position.set(t.along,0,t.lane.fixed);
+      t.mesh.rotation.y=t.lane.dir>0?Math.PI/2:-Math.PI/2;
+    }else{
+      t.mesh.position.set(t.lane.fixed,0,t.along);
+      t.mesh.rotation.y=t.lane.dir>0?0:Math.PI;
+    }
+  });
+}
+
+/* ---------- day / night & weather ---------- */
+const SKY=[
+  {h:0, sky:0x0b1026,fog:0x0b1026,sun:0.05,hemi:0.22},
+  {h:5, sky:0x1a2440,fog:0x1a2440,sun:0.08,hemi:0.28},
+  {h:7, sky:0xf2c48d,fog:0xe8c9a8,sun:0.65,hemi:0.6},
+  {h:9, sky:0x87ceeb,fog:0xa8d4ee,sun:1.05,hemi:0.78},
+  {h:16,sky:0x87ceeb,fog:0xa8d4ee,sun:1.0,hemi:0.75},
+  {h:18,sky:0xf2995c,fog:0xe0a878,sun:0.55,hemi:0.55},
+  {h:19.5,sky:0x35406e,fog:0x2c3558,sun:0.12,hemi:0.32},
+  {h:21,sky:0x0b1026,fog:0x0b1026,sun:0.05,hemi:0.22},
+  {h:24,sky:0x0b1026,fog:0x0b1026,sun:0.05,hemi:0.22}
+];
+function updateSky(){
+  const h=S.minutes/60;
+  let a=SKY[0],b=SKY[SKY.length-1];
+  for(let i=0;i<SKY.length-1;i++)if(h>=SKY[i].h&&h<=SKY[i+1].h){a=SKY[i];b=SKY[i+1];break;}
+  const t=(h-a.h)/Math.max(0.001,b.h-a.h);
+  const cA=new THREE.Color(a.sky),cB=new THREE.Color(b.sky);
+  const sky=cA.lerp(cB,t);
+  if(G.weather==='rain')sky.lerp(new THREE.Color(0x5a6a7a),0.55);
+  else if(G.weather==='cloudy')sky.lerp(new THREE.Color(0x9db4c4),0.4);
+  scene.background.copy(sky);scene.fog.color.copy(sky);
+  sun.intensity=lerp(a.sun,b.sun,t)*(G.weather==='rain'?0.55:G.weather==='cloudy'?0.8:1);
+  hemi.intensity=lerp(a.hemi,b.hemi,t);
+  const ang=(h-6)/12*Math.PI;
+  sun.position.set(Math.cos(ang)*55,Math.max(6,Math.sin(ang)*60),30);
+  const night=(h<6.2||h>18.6);
+  (window._lampMats||[]).forEach(m=>m.emissive.setHex(night?0xffd97a:0x000000));
+  PLACES.forEach(p=>{if(p._winMat)p._winMat.emissive.setHex(night?0xcc9933:0x223344);});
+  rain.visible=(G.weather==='rain'&&G.scene==='town');
+}
+function updateWeather(dt){
+  G.weatherTimer-=dt;
+  if(G.weatherTimer<=0){
+    G.weatherTimer=rand(90,200);
+    const r=Math.random();
+    G.weather=r<0.6?'sunny':r<0.85?'cloudy':'rain';
+  }
+  if(rain.visible){
+    const pos=rainGeo.attributes.position;
+    rain.position.set(G.pos.x,0,G.pos.z);
+    for(let i=0;i<pos.count;i++){
+      let y=pos.getY(i)-dt*17;if(y<0)y=30;pos.setY(i,y);
+    }
+    pos.needsUpdate=true;
+  }
+}
+const WEATHER_ICON={sunny:'☀️',cloudy:'☁️',rain:'🌧️'};
+/* ============================================================
+   Interiors (walk-in rooms with stations)
+   ============================================================ */
+const interiors={};
+function st(id,label,x,z,kind,color,w,d){
+  return{id,label,x,z,kind:kind||'counter',color:color||0xcbb490,w:w||2.2,d:d||1.1};
+}
+/* station layouts in local coords; room W x D, entrance at south (+z) center,
+   kitchen/back area at north (-z) */
+const INTERIOR_DEFS={
+ home:{W:15,D:12,floor:0xd9b98a,wall:0xf3e6cf,stations:[
+   st('bed','ベッド',-5,-3.8,'bed',0x7fb3d8,2.4,3.4),
+   st('fridge','冷蔵庫',5.6,-4.6,'fridge',0xe8ecef,1.6,1.2),
+   st('table','テーブル',0.5,-0.5,'table',0xb08954,2.6,1.6),
+   st('tv','テレビ',5.8,1.5,'machine',0x2b2f36,2.2,0.7),
+   st('sofa','ソファ',-4.5,2.8,'sofa',0x8aa87a,3.2,1.4)]},
+ restaurant:{W:22,D:16,floor:0xe3c298,wall:0xf7ead2,customers:5,stations:[
+   st('board','注文票ボード',-8.6,-6.4,'board',0xfff6dd,2.4,0.6),
+   st('fridge','冷蔵庫',-5.2,-6.6,'fridge',0xdfe6ea,2.2,1.3),
+   st('board2','まな板',-1.4,-6.6,'counter',0xe8dcc0,2.6,1.2),
+   st('stove','コンロ',2.6,-6.6,'stove',0x4a4a52,2.6,1.2),
+   st('plating','盛り付け台',6.6,-6.6,'counter',0xd8c8a8,2.8,1.2),
+   st('counter','カウンター',0,-3.9,'counter',0xa87c50,15,0.9),
+   st('table1','1番テーブル',-7.5,0.5,'table',0xc9a06a,2.2,1.5),
+   st('table2','2番テーブル',-2.6,0.5,'table',0xc9a06a,2.2,1.5),
+   st('table3','3番テーブル',2.6,0.5,'table',0xc9a06a,2.2,1.5),
+   st('table4','4番テーブル',7.5,0.5,'table',0xc9a06a,2.2,1.5),
+   st('table5','5番テーブル',-5,4.6,'table',0xc9a06a,2.2,1.5),
+   st('table6','6番テーブル',5,4.6,'table',0xc9a06a,2.2,1.5)]},
+ cafe:{W:19,D:14,floor:0xdcc19c,wall:0xf3e7d3,customers:3,stations:[
+   st('register','レジ',-7,-5.2,'machine',0x8a6b45,2.2,1.1),
+   st('cups','カップ棚',-3.8,-5.6,'shelf',0xb08954,2.2,0.9),
+   st('espresso','エスプレッソ',-0.6,-5.6,'machine',0x5a4632,2.4,1.1),
+   st('milk','ミルク',2.6,-5.6,'counter',0xf0ead8,2,1.1),
+   st('syrup','シロップ棚',5.4,-5.6,'shelf',0xc9a06a,2,0.9),
+   st('topping','トッピング台',8,-5.2,'counter',0xe8d8bc,2,1.1),
+   st('counter','カウンター',0,-3.4,'counter',0xa87c50,14,0.8),
+   st('table1','1番テーブル',-6,0.8,'table',0xc9a06a,2,1.4),
+   st('table2','2番テーブル',-2,0.8,'table',0xc9a06a,2,1.4),
+   st('table3','3番テーブル',2,0.8,'table',0xc9a06a,2,1.4),
+   st('table4','4番テーブル',6,0.8,'table',0xc9a06a,2,1.4),
+   st('table5','5番テーブル',0,4.4,'table',0xc9a06a,2,1.4)]},
+ konbini:{W:20,D:14,floor:0xe8e4da,wall:0xf4f8fc,customers:3,stations:[
+   st('register','レジ',-6.5,-4.6,'machine',0x2e75b6,2.6,1.2),
+   st('scanner','スキャナー',-3.4,-4.6,'machine',0x3a3f47,2,1.2),
+   st('bagging','袋詰め台',-0.4,-4.6,'counter',0xd8dee6,2.6,1.2),
+   st('shelf1','おにぎり棚',3.4,-5.4,'shelf',0xf2b134,3,1),
+   st('shelf2','お弁当棚',7,-5.4,'shelf',0xe67e22,3,1),
+   st('shelf3','飲み物棚',-7.5,0.5,'shelf',0x54a8d8,3.4,1),
+   st('shelf4','お菓子棚',-2.5,0.5,'shelf',0xef7fb1,3.4,1),
+   st('shelf5','日用品棚',2.5,0.5,'shelf',0x7ac74f,3.4,1),
+   st('shelf6','パン棚',7.5,0.5,'shelf',0xd9a45b,3.4,1),
+   st('eat','イートイン',5.5,4.6,'table',0xc9d4de,3,1.4)]},
+ super:{W:27,D:19,floor:0xe6e2d6,wall:0xf2f6ee,customers:4,stations:[
+   st('cart','台車',-11,-7.6,'cart',0x9aa4ae,2.4,1.4),
+   st('shelfDrink','飲料棚',-7.5,-7.8,'shelf',0x54a8d8,3.6,1.1),
+   st('shelfSnack','お菓子棚',-3.2,-7.8,'shelf',0xef7fb1,3.6,1.1),
+   st('shelfDaily','日用品棚',1.1,-7.8,'shelf',0x7ac74f,3.6,1.1),
+   st('shelfVeg','野菜棚',5.4,-7.8,'shelf',0x4e9e45,3.6,1.1),
+   st('shelfBread','パン棚',9.7,-7.8,'shelf',0xd9a45b,3.6,1.1),
+   st('shelfFrozen','冷凍食品棚',-7.5,-3.4,'shelf',0x9fd4ee,3.6,1.1),
+   st('register','レジ',11.6,3.5,'machine',0x3f9e4d,2.6,1.2),
+   /* fish corner (south-west area) */
+   st('fishBoard','注文票ボード',-11.6,1.2,'board',0xfff6dd,2.2,0.6),
+   st('iceCase','氷のケース',-8.2,1.2,'case',0xbfe0f2,3.2,1.5),
+   st('fishBoard2','まな板',-4.6,1.2,'counter',0xe8dcc0,2.6,1.2),
+   st('trayShelf','トレー棚',-1.6,1.2,'shelf',0xcfd8de,2.2,1),
+   st('fishPlating','盛り付け台',1.6,1.2,'counter',0xd8c8a8,2.8,1.2),
+   st('labelPrinter','値札プリンター',4.8,1.2,'machine',0x54677a,2.2,1.1),
+   st('secSeishoku','生食の区画',-9.5,6.8,'case',0x9fd48a,4.2,1.6),
+   st('secSengyo','鮮魚の区画',-4.4,6.8,'case',0x7fb3d8,4.2,1.6),
+   st('secKanetsu','生加熱用の区画',0.7,6.8,'case',0xf2b183,4.6,1.6),
+   st('secHiradai','平台の区画',5.8,6.8,'case',0xd8c86a,4.2,1.6)]},
+ office:{W:22,D:16,floor:0xcfd6de,wall:0xeef2f6,customers:0,stations:[
+   st('myDesk','自分のデスク',-7.5,3.5,'desk',0x8a97a5,2.8,1.5),
+   st('bossDesk','部長席',-8,-6.2,'desk',0x5d4a33,3.4,1.7),
+   st('mateDesk','同僚の席',-2.5,-2.5,'desk',0x8a97a5,2.8,1.5),
+   st('mateDesk2','同僚の席',2.5,-2.5,'desk',0x8a97a5,2.8,1.5),
+   st('accounting','経理部',8.2,-6.2,'desk',0x6b7f59,3.2,1.6),
+   st('meeting','会議室',8,3.8,'table',0xa8b6c2,4.4,2.2),
+   st('copier','コピー機',0.5,6.4,'machine',0xdde3e8,2.2,1.1),
+   st('plants','観葉植物',-9.8,-0.5,'plant',0x4e9e45,1.2,1.2)]},
+ gym:{W:19,D:14,floor:0xb8c4cc,wall:0xe8f0f4,stations:[
+   st('treadmill','ランニングマシン',-6.5,-4.8,'machine',0x3a3f47,2.2,3),
+   st('dumbbell','ダンベル',-1.5,-5.2,'shelf',0x54677a,3.4,1),
+   st('bench','ベンチプレス',3.8,-4.8,'bed',0xd64545,2,3),
+   st('mat','ストレッチマット',7.2,0.5,'counter',0x54a8d8,3,2.4),
+   st('shower','シャワー',-7.5,4.2,'machine',0x9fd4ee,2.2,1.6)]},
+ library:{W:19,D:14,floor:0xcbb490,wall:0xf3ecd9,stations:[
+   st('shelfA','本棚A',-6.5,-5.4,'shelf',0x8a6b45,4,1),
+   st('shelfB','本棚B',-1.5,-5.4,'shelf',0x8a6b45,4,1),
+   st('shelfC','本棚C',3.5,-5.4,'shelf',0x8a6b45,4,1),
+   st('readDesk','読書机',0,0.5,'table',0xa87c50,4.4,2),
+   st('counter','貸出カウンター',7.3,3.8,'counter',0xb08954,3,1.2)]},
+ game:{W:19,D:14,floor:0x3a3f5c,wall:0x2c3050,stations:[
+   st('machine1','レーシングゲーム',-6.5,-4.6,'machine',0xd6336c,2.4,1.6),
+   st('machine2','リズムゲーム',-2,-4.6,'machine',0x35b5b2,2.4,1.6),
+   st('machine3','クレーンゲーム',2.5,-4.6,'machine',0xf2b134,2.4,1.6),
+   st('machine4','格闘ゲーム',7,-4.6,'machine',0x8e5bb5,2.4,1.6),
+   st('prize','景品カウンター',0,4.6,'counter',0x54677a,4.4,1.2)]},
+ hospital:{W:18,D:13,floor:0xeef4f6,wall:0xffffff,stations:[
+   st('reception','受付',-5.5,-4.6,'counter',0xbfe0f2,3.6,1.2),
+   st('bed1','ベッド',4.5,-4.4,'bed',0xffffff,2.2,3.4),
+   st('bed2','ベッド',7.6,-4.4,'bed',0xffffff,2.2,3.4),
+   st('bench','待合ベンチ',0,3.6,'sofa',0x9fd4ee,4,1.3)]},
+ clothes:{W:18,D:13,floor:0xe8dcea,wall:0xfaf2f8,stations:[
+   st('rack1','服棚（トップス）',-5.5,-4.8,'shelf',0xef7fb1,3.6,1),
+   st('rack2','服棚（ボトムス）',-0.8,-4.8,'shelf',0x7fb3d8,3.6,1),
+   st('rack3','服棚（アウター）',3.9,-4.8,'shelf',0x8e5bb5,3.6,1),
+   st('fitting','試着室',7.2,1.5,'machine',0xd8c8e0,2,2),
+   st('register','レジ',-6.5,3.8,'machine',0x9b5b7a,2.4,1.1)]},
+ lessons:{W:18,D:13,floor:0xe6d3ae,wall:0xfaf3e0,stations:[
+   st('piano','ピアノ',-5.5,-4.4,'machine',0x2b2f36,3.6,1.8),
+   st('desk1','学習机',0.5,-1,'table',0xc9a06a,3.4,1.8),
+   st('board','ホワイトボード',4.8,-5.2,'board',0xffffff,3.6,0.5),
+   st('shelf','教材棚',7.2,2.5,'shelf',0xb08954,2.6,1)]},
+ carshop:{W:22,D:15,floor:0xd6dde3,wall:0xeef2f6,stations:[
+   st('desk','受付デスク',-8,-5.4,'desk',0x54677a,3.2,1.5),
+   st('catalog','カタログ棚',-4.2,-5.8,'shelf',0x8a97a5,2.6,0.9),
+   st('display1','展示車',2.5,-2.5,'none',0xffffff,2,4.4),
+   st('display2','展示車',7.5,-2.5,'none',0xffffff,2,4.4)]},
+ station:{W:22,D:14,floor:0xd8d2c2,wall:0xf2ecdc,stations:[
+   st('gate','改札',-6,-4.8,'machine',0x7a8a99,4.4,1.2),
+   st('ticket','券売機',-0.5,-5.4,'machine',0x3f7fbf,2.2,1),
+   st('bench','ベンチ',3.5,0.5,'sofa',0x9a7b55,4.4,1.2),
+   st('kiosk','売店',8,-4.6,'counter',0xd9a45b,3,1.4),
+   st('board','時刻表',-8.6,2.5,'board',0xfff6dd,2.6,0.5)]}
+};
+function buildStationMesh(s,parent){
+  const g=new THREE.Group();g.position.set(s.x,0,s.z);parent.add(g);
+  const w=s.w,d=s.d;
+  if(s.kind==='counter'||s.kind==='desk'){
+    box(w,0.95,d,s.color,0,0.48,0,g);
+    box(w+0.16,0.09,d+0.16,0xf5efe2,0,1.0,0,g);
+    if(s.kind==='desk'){box(0.85,0.55,0.06,0x22303e,-w/4,1.35,-d/4,g);
+      box(0.7,0.05,0.28,0x333a45,-w/4,1.07,0.1,g);
+      box(w*0.36,0.16,d*0.6,0xffffff,w/4,1.12,0,g);}
+  }else if(s.kind==='shelf'){
+    box(w,2.1,d,s.color,0,1.05,0,g);
+    for(let i=0;i<3;i++){
+      box(w-0.24,0.07,d+0.14,0xf5efe2,0,0.55+i*0.62,0,g);
+      for(let j=0;j<Math.floor(w/0.55);j++)
+        box(0.4,0.42,0.4,pick(CLOTH_COLORS),-w/2+0.42+j*0.55,0.82+i*0.62,0.08,g);
+    }
+  }else if(s.kind==='table'){
+    box(w,0.1,d,s.color,0,0.78,0,g);
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sz])=>
+      box(0.1,0.78,0.1,0x6b5233,sx*(w/2-0.18),0.39,sz*(d/2-0.18),g));
+    box(0.55,0.08,0.55,0x8a6b45,-w/4,0.48,d/2+0.45,g);
+    box(0.55,0.08,0.55,0x8a6b45,w/4,0.48,d/2+0.45,g);
+    box(0.55,0.08,0.55,0x8a6b45,0,0.48,-d/2-0.45,g);
+  }else if(s.kind==='machine'){
+    box(w,1.25,d,s.color,0,0.63,0,g);
+    box(w*0.72,0.62,0.07,0x16202c,0,0.92,d/2+0.02,g);
+    box(w*0.5,0.1,0.3,0x333a45,0,0.42,d/2+0.1,g);
+    const lampM=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,8),new THREE.MeshBasicMaterial({color:0x54d17a}));
+    lampM.position.set(w/2-0.2,1.32,0);g.add(lampM);
+  }else if(s.kind==='fridge'){
+    box(w,2.15,d,s.color,0,1.08,0,g);
+    box(0.06,1.1,0.08,0x9aa4ae,w/2-0.24,1.15,d/2+0.05,g);
+    box(w*0.8,0.05,0.04,0xb9c4cc,0,1.55,d/2+0.03,g);
+  }else if(s.kind==='stove'){
+    box(w,0.92,d,s.color,0,0.46,0,g);
+    [-w/4,w/4].forEach(x=>{
+      const burner=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.34,0.06,18),mat(0x22242a));
+      burner.position.set(x,0.96,0);g.add(burner);
+      const pan=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.34,0.13,18),mat(0x333a45));
+      pan.position.set(x,1.05,0);pan.castShadow=true;g.add(pan);
+      const food=new THREE.Mesh(new THREE.CylinderGeometry(0.33,0.33,0.05,18),mat(0xe8a33d));
+      food.position.set(x,1.12,0);g.add(food);
+    });
+  }else if(s.kind==='board'){
+    box(0.12,1.7,0.12,0x6b5233,-w/2+0.15,0.85,0,g);
+    box(0.12,1.7,0.12,0x6b5233,w/2-0.15,0.85,0,g);
+    const bd=new THREE.Mesh(new THREE.BoxGeometry(w,1.25,0.09),
+      [mat(0x8a6b45),mat(0x8a6b45),mat(0x8a6b45),mat(0x8a6b45),
+       new THREE.MeshLambertMaterial({color:0xfffdf2}),mat(0x8a6b45)]);
+    bd.position.y=1.75;bd.castShadow=true;g.add(bd);
+    for(let i=0;i<4;i++)box(0.34,0.44,0.03,pick([0xffffff,0xffe9a8,0xffd3d3]),-w/2+0.45+i*(w-0.8)/3,1.78,0.07,g);
+  }else if(s.kind==='case'){
+    box(w,0.85,d,s.color,0,0.43,0,g);
+    const glass=new THREE.Mesh(new THREE.BoxGeometry(w-0.15,0.42,d-0.15),
+      new THREE.MeshLambertMaterial({color:0xcfeaf7,transparent:true,opacity:0.4}));
+    glass.position.y=1.06;g.add(glass);
+    for(let i=0;i<Math.floor(w/0.8);i++)
+      box(0.62,0.16,0.5,pick([0xf6b8c1,0xf28b82,0xfdfdfd,0xf6d8a8]),-w/2+0.55+i*0.8,0.93,0,g);
+  }else if(s.kind==='bed'){
+    box(w,0.42,d,0x8a6b45,0,0.21,0,g);
+    box(w-0.16,0.24,d-0.16,s.color,0,0.54,0,g);
+    box(w-0.5,0.16,0.7,0xffffff,0,0.66,-d/2+0.55,g);
+  }else if(s.kind==='sofa'){
+    box(w,0.55,d,s.color,0,0.42,0,g);
+    box(w,0.75,0.3,s.color,0,0.85,-d/2+0.15,g);
+    box(0.3,0.7,d,s.color,-w/2+0.15,0.62,0,g);
+    box(0.3,0.7,d,s.color,w/2-0.15,0.62,0,g);
+  }else if(s.kind==='cart'){
+    box(w,0.14,d,0x9aa4ae,0,0.42,0,g);
+    box(w*0.8,0.8,d*0.8,0xc9a06a,0,0.92,0,g);
+    box(0.08,1.0,0.08,0x6b7680,-w/2,0.8,0,g);
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sz])=>{
+      const wh=new THREE.Mesh(new THREE.SphereGeometry(0.15,10,8),mat(0x333a45));
+      wh.position.set(sx*(w/2-0.2),0.15,sz*(d/2-0.15));g.add(wh);});
+  }else if(s.kind==='plant'){
+    const pot=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.34,0.6,12),mat(0xb5563c));
+    pot.position.y=0.3;pot.castShadow=true;g.add(pot);
+    const leaf=new THREE.Mesh(new THREE.SphereGeometry(0.62,12,10),mat(0x4e9e45));
+    leaf.position.y=1.25;leaf.castShadow=true;g.add(leaf);
+  }
+  const lab=labelSprite(s.label,0.72,'rgba(20,32,48,0.66)');
+  lab.position.y=(s.kind==='shelf'||s.kind==='fridge')?2.62:2.15;
+  g.add(lab);
+  return g;
+}
+function buildInterior(place,idx){
+  const def=INTERIOR_DEFS[place.id];
+  if(!def)return null;
+  const ox=320+idx*90,oz=0,W=def.W,D=def.D;
+  const g=new THREE.Group();g.position.set(ox,0,oz);scene.add(g);
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(W,D),mat(def.floor));
+  floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;g.add(floor);
+  // floor tiles hint
+  for(let x=-W/2+2;x<W/2;x+=2){
+    const line=new THREE.Mesh(new THREE.PlaneGeometry(0.05,D),mat(0x000000,{transparent:true,opacity:0.08}));
+    line.rotation.x=-Math.PI/2;line.position.set(x,0.012,0);g.add(line);
+  }
+  const wallH=3.7,wt=0.35;
+  const wallMat=mat(def.wall);
+  function wall(w,d,x,z){
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,wallH,d),wallMat);
+    m.position.set(x,wallH/2,z);m.castShadow=true;m.receiveShadow=true;g.add(m);
+  }
+  wall(W+wt*2,wt,0,-D/2-wt/2);                 // north
+  wall(wt,D,-W/2-wt/2,0);wall(wt,D,W/2+wt/2,0); // sides
+  const doorGap=2.4,segW=(W-doorGap)/2;
+  wall(segW,wt,-(doorGap/2+segW/2),D/2+wt/2);   // south with door gap
+  wall(segW,wt,(doorGap/2+segW/2),D/2+wt/2);
+  box(doorGap,0.5,wt,def.wall,0,wallH-0.25,D/2+wt/2,g); // lintel
+  // door frame + EXIT sign
+  box(0.18,3.1,0.4,0x6b5233,-doorGap/2,1.55,D/2,g);
+  box(0.18,3.1,0.4,0x6b5233,doorGap/2,1.55,D/2,g);
+  const exitSign=new THREE.Mesh(new THREE.BoxGeometry(2.0,0.55,0.14),
+    [mat(0x1d7a3a),mat(0x1d7a3a),mat(0x1d7a3a),mat(0x1d7a3a),
+     new THREE.MeshLambertMaterial({map:signTexture('出口','#1d7a3a')}),mat(0x1d7a3a)]);
+  exitSign.position.set(0,3.25,D/2-0.15);exitSign.rotation.y=Math.PI;g.add(exitSign);
+  // windows on north wall
+  const winMat=new THREE.MeshLambertMaterial({color:0xbfe0f2,emissive:0x334455});
+  for(let i=0;i<Math.floor(W/4.5);i++){
+    const win=new THREE.Mesh(new THREE.PlaneGeometry(2.2,1.5),winMat);
+    win.position.set(-W/2+3+i*4.5,2.3,-D/2+0.03);g.add(win);
+  }
+  // ceiling lamps
+  for(let i=0;i<3;i++){
+    const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.3,12,8),
+      new THREE.MeshBasicMaterial({color:0xfff3cf}));
+    lamp.position.set(-W/4+i*W/4,3.45,0);g.add(lamp);
+    box(0.06,0.3,0.06,0x888888,-W/4+i*W/4,3.65,0,g);
+  }
+  const pl=new THREE.PointLight(0xfff1d6,0.85,Math.max(W,D)*1.25);
+  pl.position.set(0,3.3,0);g.add(pl);
+  const colliders=[];
+  addCollider(ox,oz-D/2-wt/2,W+1,wt+0.5,colliders);
+  addCollider(ox-W/2-wt/2,oz,wt+0.5,D+1,colliders);
+  addCollider(ox+W/2+wt/2,oz,wt+0.5,D+1,colliders);
+  addCollider(ox-(doorGap/2+segW/2),oz+D/2+wt/2,segW,wt+0.5,colliders);
+  addCollider(ox+(doorGap/2+segW/2),oz+D/2+wt/2,segW,wt+0.5,colliders);
+  const stations={};
+  def.stations.forEach(s=>{
+    if(s.kind!=='none')buildStationMesh(s,g);
+    stations[s.id]=Object.assign({},s,{wx:ox+s.x,wz:oz+s.z});
+    if(s.kind!=='none')addCollider(ox+s.x,oz+s.z,s.w+0.15,s.d+0.15,colliders);
+  });
+  // display cars in car shop
+  if(place.id==='carshop'){
+    [[2.5,0xd64545],[7.5,0x2e75b6]].forEach(([x,c])=>{
+      const car=makeCarMesh(c);car.position.set(ox+x,0,oz-2.5);car.rotation.y=0.25;
+      addCollider(ox+x,oz-2.5,2.1,4.4,colliders);
+    });
+  }
+  // seated / standing customers & staff NPCs
+  const npcMeshes=[];
+  const tables=def.stations.filter(s=>s.kind==='table');
+  const nCust=def.customers||0;
+  for(let i=0;i<nCust;i++){
+    const t=tables[i%Math.max(1,tables.length)];
+    const npc=makeAvatar(pick(CLOTH_COLORS),null,false);
+    if(t){npc.position.set(ox+t.x+rand(-0.7,0.7),-0.42,oz+t.z+t.d/2+0.75);npc.rotation.y=Math.PI;}
+    else npc.position.set(ox+rand(-W/3,W/3),0,oz+rand(-1,D/3));
+    npcMeshes.push(npc);
+  }
+  if(place.id==='office'){
+    [['mateDesk',0],['mateDesk2',1],['bossDesk',2],['accounting',3]].forEach(([sid])=>{
+      const s=stations[sid];if(!s)return;
+      const npc=makeAvatar(pick(CLOTH_COLORS),null,false);
+      npc.position.set(s.wx,-0.42,s.wz+1.15);npc.rotation.y=Math.PI;
+      npcMeshes.push(npc);
+    });
+  }
+  if(['restaurant','cafe','konbini','super'].includes(place.id)){
+    const staff=makeAvatar(0xffffff,null,false);
+    staff.userData.cap.visible=true;
+    const anchor=stations.counter||stations.register;
+    staff.position.set(anchor?anchor.wx+3:ox,0,(anchor?anchor.wz:oz)-1.6);
+    staff.rotation.y=0;npcMeshes.push(staff);
+  }
+  const inter={place,def,ox,oz,W,D,group:g,stations,colliders,npcMeshes,
+               spawn:{x:ox,z:oz+D/2-1.7},exitPoint:{x:ox,z:oz+D/2-0.9}};
+  interiors[place.id]=inter;
+  return inter;
+}
+PLACES.forEach((p,i)=>{if(INTERIOR_DEFS[p.id])buildInterior(p,i);});
+function activeColliders(){
+  if(G.scene==='town')return townColliders;
+  const inter=interiors[G.scene];
+  return inter?inter.colliders:townColliders;
+}
+function enterPlace(place){
+  const inter=interiors[place.id];
+  if(!inter)return;
+  G.scene=place.id;
+  G.pos.set(inter.spawn.x,0,inter.spawn.z);
+  G.ry=Math.PI;G.camYaw=0;G.vy=0;
+  toast(place.name+' に入った');
+  beep(660,.09);
+  onEnterPlace(place);
+}
+function exitPlace(){
+  const place=placeById[G.scene];
+  if(G.job){toast('シフト中は出られないよ（メニューから終了できる）');return;}
+  G.scene='town';
+  if(place&&!place.open){
+    const dp=doorPos(place);
+    const out=1.6;
+    G.pos.set(dp.x+(place.facing==='E'?out:place.facing==='W'?-out:0),0,
+              dp.z+(place.facing==='S'?out:place.facing==='N'?-out:0));
+    G.ry=dp.ry;G.camYaw=dp.ry+Math.PI;
+  }
+  beep(520,.09);
+}
+/* ============================================================
+   UI helpers
+   ============================================================ */
+let toastTimer=null;
+function toast(msg,ms){
+  const t=$('toast');t.textContent=msg;t.classList.remove('hidden');t.style.opacity=1;
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>{t.style.opacity=0;
+    setTimeout(()=>t.classList.add('hidden'),420);},ms||2600);
+}
+function showPanel(html){$('panelBody').innerHTML=html;$('panelOverlay').classList.remove('hidden');}
+function closePanel(){$('panelOverlay').classList.add('hidden');}
+$('panelOverlay').addEventListener('click',e=>{if(e.target.id==='panelOverlay')closePanel();});
+function menuPanel(title,desc,items){
+  showPanel('<h2>'+title+'</h2>'+(desc?'<p>'+desc+'</p>':'')+'<div id="menuItems"></div>'+
+    '<button class="grayBtn" id="panelClose">閉じる</button>');
+  const wrap=$('menuItems');
+  items.forEach(it=>{
+    const b=document.createElement('button');b.className='menuBtn';
+    b.innerHTML=(it.price!=null?'<span class="price">'+yen(it.price)+'</span>':'')+
+      it.label+(it.sub?'<small>'+it.sub+'</small>':'');
+    if(it.disabled){b.disabled=true;b.style.opacity=.45;}
+    b.onclick=()=>{beep(740,.06);it.fn&&it.fn();};
+    wrap.appendChild(b);
+  });
+  $('panelClose').onclick=closePanel;
+}
+function confirmPanel(title,desc,okLabel,fn){
+  showPanel('<h2>'+title+'</h2><p>'+desc+'</p>'+
+    '<button class="primaryBtn" id="cfOk">'+okLabel+'</button>'+
+    '<button class="grayBtn" id="cfCancel">やめる</button>');
+  $('cfOk').onclick=()=>{closePanel();fn();};
+  $('cfCancel').onclick=closePanel;
+}
+/* timing bar mini-game: cb('perfect'|'good'|'miss') */
+let timingState=null;
+function timingGame(label,speed,cb){
+  G.busy=true;
+  $('timingLabel').textContent=label;
+  $('timingWrap').classList.remove('hidden');
+  timingState={t:0,dir:1,speed:speed||1.15,cb};
+}
+$('timingBtn').onclick=()=>{
+  if(!timingState)return;
+  const v=timingState.t; // 0..1, green zone .45-.60, perfect .50-.56
+  const res=(v>=0.50&&v<=0.56)?'perfect':(v>=0.43&&v<=0.63)?'good':'miss';
+  const cb=timingState.cb;timingState=null;
+  $('timingWrap').classList.add('hidden');G.busy=false;
+  if(res==='perfect'){sfx.good();toast('✨ パーフェクト！');}
+  else if(res==='good'){sfx.ok();toast('👍 いい感じ！');}
+  else{sfx.bad();toast('💦 惜しい…');}
+  cb(res);
+};
+function updateTiming(dt){
+  if(!timingState)return;
+  timingState.t+=timingState.dir*dt*timingState.speed;
+  if(timingState.t>1){timingState.t=1;timingState.dir=-1;}
+  if(timingState.t<0){timingState.t=0;timingState.dir=1;}
+  $('timingNeedle').style.left='calc('+(timingState.t*100)+'% - 2px)';
+}
+/* progress action */
+let progressState=null;
+function progressAction(label,seconds,cb){
+  G.busy=true;
+  $('progressLabel').textContent=label;
+  $('progressWrap').classList.remove('hidden');
+  progressState={t:0,dur:seconds,cb};
+}
+function updateProgress(dt){
+  if(!progressState)return;
+  progressState.t+=dt;
+  $('progressFill').style.width=clamp(progressState.t/progressState.dur*100,0,100)+'%';
+  if(progressState.t>=progressState.dur){
+    const cb=progressState.cb;progressState=null;
+    $('progressWrap').classList.add('hidden');G.busy=false;cb&&cb();
+  }
+}
+
+/* ============================================================
+   Life systems
+   ============================================================ */
+function addMoney(n,reason){
+  S.money+=n;
+  if(n>0)S.stats.earned+=n;
+  if(reason)toast((n>=0?'💰 ':'💸 ')+reason+' '+yen(n));
+  updateHUD();saveGame();checkGoals();
+}
+function spend(n){if(S.money<n){toast('お金が足りない…（所持金 '+yen(S.money)+'）');sfx.bad();return false;}
+  S.money-=n;updateHUD();saveGame();return true;}
+function fmtClock(){
+  const h=Math.floor(S.minutes/60)%24,m=Math.floor(S.minutes%60);
+  return S.day+'日目 '+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
+}
+function advanceTime(minutes,opts){
+  opts=opts||{};
+  S.minutes+=minutes;
+  if(!opts.noDecay){
+    S.hunger=clamp(S.hunger-minutes*0.11,0,100);
+    S.energy=clamp(S.energy-minutes*0.085,0,100);
+  }
+  while(S.minutes>=1440){
+    S.minutes-=1440;S.day++;
+    onNewDay();
+  }
+  if(S.hunger<=0&&!opts.quiet)toast('🍽️ お腹がペコペコだ…何か食べよう');
+  if(S.energy<=2&&!opts.quiet){
+    toast('😴 眠すぎて倒れそう…3時間うたた寝した');
+    S.energy=32;S.minutes+=180;
+    if(S.minutes>=1440){S.minutes-=1440;S.day++;onNewDay();}
+  }
+  updateHUD();saveGame();
+}
+function onNewDay(){
+  const r=Math.random();
+  G.weather=r<0.6?'sunny':r<0.85?'cloudy':'rain';
+  if(S.day-S.lastRentDay>=7){
+    S.lastRentDay=S.day;
+    S.money-=35000;
+    setTimeout(()=>toast('🏠 家賃 '+yen(35000)+' が引き落とされた（残り '+yen(S.money)+'）',4200),600);
+    sfx.coin();
+  }else{
+    setTimeout(()=>toast('🌅 '+S.day+'日目の朝！今日の天気は '+(G.weather==='sunny'?'晴れ':G.weather==='cloudy'?'曇り':'雨')),600);
+  }
+}
+function eatFood(name,price,hunger,energy){
+  if(price>0&&!spend(price))return;
+  progressAction(name+'を食べている…',1.6,()=>{
+    S.hunger=clamp(S.hunger+hunger,0,100);
+    if(energy)S.energy=clamp(S.energy+energy,0,100);
+    advanceTime(18);sfx.ok();
+    toast('😋 '+name+' おいしい！満腹度 '+Math.round(S.hunger));
+    updateHUD();
+  });
+}
+function sleep(){
+  confirmPanel('🛏️ 眠る','朝7時まで眠ります。体力が全回復します。','眠る',()=>{
+    closePanel();
+    const minsToMorning=(1440-S.minutes)+7*60;
+    S.day++;S.minutes=7*60;
+    S.energy=100;S.hunger=clamp(S.hunger-14,0,100);
+    onNewDay();updateHUD();saveGame();sfx.good();
+    toast('🌅 よく眠れた！'+S.day+'日目スタート');
+  });
+}
+const GOALS=[
+ {id:'firstJob',label:'初めての仕事を終える',reward:2000,check:()=>S.stats.jobs>=1},
+ {id:'fishFirst',label:'鮮魚コーナーで初シフト',reward:5000,check:()=>S.stats.fishJobs>=1},
+ {id:'fish5',label:'鮮魚コーナーで5回働く',reward:15000,check:()=>S.stats.fishJobs>=5},
+ {id:'jobs10',label:'仕事を10回終える',reward:10000,check:()=>S.stats.jobs>=10},
+ {id:'delivery3',label:'配達を3件完了する',reward:8000,check:()=>S.stats.deliveries>=3},
+ {id:'carBuy',label:'自分の車を買う',reward:20000,check:()=>S.carOwned},
+ {id:'save100k',label:'貯金10万円',reward:10000,check:()=>S.money>=100000},
+ {id:'save500k',label:'貯金50万円',reward:50000,check:()=>S.money>=500000},
+ {id:'fishSkill',label:'釣りスキルLv5',reward:8000,check:()=>S.skills.fish>=5},
+ {id:'bodySkill',label:'体力スキルLv5',reward:8000,check:()=>S.skills.body>=5},
+ {id:'mindSkill',label:'知識スキルLv5',reward:8000,check:()=>S.skills.mind>=5},
+ {id:'friend',label:'オンラインで誰かと会う',reward:3000,check:()=>!!S.metFriend}
+];
+function checkGoals(){
+  GOALS.forEach(g=>{
+    if(!S.goalsDone[g.id]&&g.check()){
+      S.goalsDone[g.id]=true;S.money+=g.reward;
+      toast('🎯 目標達成「'+g.label+'」報酬 '+yen(g.reward),4200);
+      sfx.good();updateHUD();saveGame();
+    }
+  });
+}
+function skillLv(v){return Math.floor(v)+1;}
+
+/* ---------- place menus & station actions ---------- */
+const FOODS={
+ restaurant:[['チキン南蛮定食',980,58,0],['味噌ラーメン',850,46,0],['本日のデザート',450,18,10]],
+ cafe:[['ブレンドコーヒー',420,6,20],['サンドイッチ',620,36,4],['ショートケーキ',520,20,12]],
+ konbini:[['おにぎり',150,24,0],['幕の内弁当',550,50,0],['カフェラテ',180,4,12],['プリン',220,14,8]],
+ super:[['お惣菜セット',450,42,0],['お寿司パック',780,48,0],['フルーツ盛り',500,20,8]],
+ station:[['駅弁',1100,56,0],['お茶',140,2,4]]
+};
+function foodMenu(placeId){
+  const items=(FOODS[placeId]||[]).map(([name,price,h,e])=>({
+    label:'🍽️ '+name,price,sub:'満腹 +'+h+(e?' ／ 体力 +'+e:''),
+    fn:()=>{closePanel();eatFood(name,price,h,e);}
+  }));
+  menuPanel(placeById[placeId].name+'（客として）','所持金 '+yen(S.money)+' ／ 満腹度 '+Math.round(S.hunger),items);
+}
+function onEnterPlace(place){
+  if(G.job)return;
+  const jobName={restaurant:'🍳 厨房シフト',cafe:'☕ カフェシフト',konbini:'🏪 レジ打ちシフト',
+                 office:'💼 オフィス勤務',super:'🛒 品出しシフト'}[place.id];
+  if(place.id==='super'){
+    menuPanel('スーパー','店内を歩いて働くシフトです。鮮魚コーナーは奥の区画棚のエリア。',[
+      {label:'🛒 品出しシフト',sub:'台車の商品を正しい棚へ運ぶ',fn:()=>{closePanel();startShift('super');}},
+      {label:'🐟 鮮魚コーナーシフト',sub:'魚を選んで切り、盛り付け、値札を付けて区画に並べる',fn:()=>{closePanel();startShift('fish');}},
+      {label:'🍽️ 買い物・食事',fn:()=>foodMenu('super')},
+      {label:'🚶 店内を見て回る',fn:closePanel}
+    ]);
+  }else if(place.id==='office'){
+    menuPanel('オフィス','デスクの書類を正しい届け先へ運ぶ仕事です。',[
+      {label:'💼 通常シフト',sub:'書類6件を届ける',fn:()=>{closePanel();startShift('office');}},
+      {label:'🌙 残業シフト',sub:'書類8件・給料1.5倍・体力消費大きめ',fn:()=>{closePanel();startShift('officeOT');}},
+      {label:'🚶 店内を見て回る',fn:closePanel}
+    ]);
+  }else if(jobName){
+    menuPanel(place.name,'店の中を実際に歩いて働くシフトです。途中でやめても働いた分はもらえます。',[
+      {label:jobName+'を始める',fn:()=>{closePanel();startShift(place.job);}},
+      {label:'🍽️ 客として利用する',fn:()=>foodMenu(place.id)},
+      {label:'🚶 店内を見て回る',fn:closePanel}
+    ]);
+  }else if(place.id==='carshop'){
+    carShopMenu();
+  }
+}
+function carShopMenu(){
+  const items=[];
+  if(!S.carOwned)items.push({label:'🚗 車を買う',price:300000,sub:'自分の車。街のどこでも乗れる',
+    fn:()=>chooseCarColor(c=>{if(spend(300000)){S.carOwned=true;S.carColor=c;spawnPlayerCar(true);
+      toast('🎉 車を買った！店の前に停めてあるよ');sfx.good();checkGoals();saveGame();}})});
+  else items.push({label:'🎨 車の色を変える',price:20000,
+    fn:()=>chooseCarColor(c=>{if(spend(20000)){S.carColor=c;spawnPlayerCar(true);toast('色を変えた！');saveGame();}})});
+  items.push({label:'🔑 レンタカー（3日間）',price:9000,sub:'3日間乗り放題',
+    fn:()=>{closePanel();if(spend(9000)){S.rentCarUntilDay=S.day+3;spawnPlayerCar(true);
+      toast('レンタカーを借りた！店の前にあるよ');saveGame();}}});
+  items.push({label:'🚶 店内を見て回る',fn:closePanel});
+  menuPanel('カーショップ','所持金 '+yen(S.money)+(S.carOwned?' ／ 車を所有中':''),items);
+}
+function chooseCarColor(cb){
+  showPanel('<h2>色を選んで</h2><div class="swatches" id="carSw"></div>'+
+    '<button class="grayBtn" id="panelClose">やめる</button>');
+  const wrap=$('carSw');
+  CLOTH_COLORS.forEach(c=>{
+    const d=document.createElement('div');d.className='sw';
+    d.style.background='#'+c.toString(16).padStart(6,'0');
+    d.onclick=()=>{closePanel();cb(c);};
+    wrap.appendChild(d);
+  });
+  $('panelClose').onclick=closePanel;
+}
+/* station actions when NOT on shift: returns {label,fn} or null */
+function stationAction(placeId,stationId){
+  const A={
+   home:{bed:{label:'ベッドで眠る',fn:sleep},
+         fridge:{label:'自炊する（¥300）',fn:()=>eatFood('自炊ごはん',300,52,0)},
+         tv:{label:'テレビを見る',fn:()=>progressAction('テレビを見ている…',2,()=>{
+           S.energy=clamp(S.energy+14,0,100);advanceTime(45);toast('📺 リラックスした。体力+14');})},
+         sofa:{label:'ソファで休む',fn:()=>progressAction('休憩中…',1.8,()=>{
+           S.energy=clamp(S.energy+10,0,100);advanceTime(30);toast('🛋️ 少し回復した');})},
+         table:{label:'お茶を飲む',fn:()=>eatFood('お茶',0,4,6)}},
+   gym:{treadmill:{label:'ランニングする',fn:()=>trainAction('ランニング')},
+        dumbbell:{label:'ダンベルで鍛える',fn:()=>trainAction('筋トレ')},
+        bench:{label:'ベンチプレス',fn:()=>trainAction('ベンチプレス')},
+        mat:{label:'ストレッチ',fn:()=>progressAction('ストレッチ中…',2,()=>{
+          S.energy=clamp(S.energy+8,0,100);advanceTime(25);toast('🧘 体がほぐれた');})},
+        shower:{label:'シャワーを浴びる',fn:()=>progressAction('シャワー中…',1.6,()=>{
+          S.energy=clamp(S.energy+16,0,100);advanceTime(20);toast('🚿 さっぱりした！');})}},
+   library:{readDesk:{label:'本を読む',fn:readAction},
+            shelfA:{label:'本を探して読む',fn:readAction},
+            shelfB:{label:'本を探して読む',fn:readAction},
+            shelfC:{label:'本を探して読む',fn:readAction}},
+   game:{machine1:{label:'レーシングゲーム（¥300）',fn:()=>gameAction('レーシング')},
+         machine2:{label:'リズムゲーム（¥300）',fn:()=>gameAction('リズム')},
+         machine3:{label:'クレーンゲーム（¥300）',fn:()=>gameAction('クレーン')},
+         machine4:{label:'格闘ゲーム（¥300）',fn:()=>gameAction('格闘')}},
+   hospital:{reception:{label:'診察を受ける（¥3,000）',fn:()=>{
+       if(!spend(3000))return;
+       progressAction('診察中…',2.2,()=>{S.energy=clamp(S.energy+45,0,100);
+         S.hunger=clamp(S.hunger+12,0,100);advanceTime(50);toast('🏥 体調が良くなった！');});}},
+     bed1:{label:'ベッドで休む',fn:()=>progressAction('休養中…',2,()=>{
+       S.energy=clamp(S.energy+22,0,100);advanceTime(60);toast('🛏️ 少し回復した');})}},
+   clothes:{rack1:{label:'服を買う（¥4,000）',fn:buyClothes},
+            rack2:{label:'服を買う（¥4,000）',fn:buyClothes},
+            rack3:{label:'服を買う（¥4,000）',fn:buyClothes},
+            register:{label:'服を買う（¥4,000）',fn:buyClothes}},
+   lessons:{piano:{label:'ピアノレッスン（¥2,500）',fn:()=>lessonAction('ピアノ',2500)},
+            desk1:{label:'勉強レッスン（¥2,000）',fn:()=>lessonAction('勉強',2000)},
+            board:{label:'講義を受ける（¥2,000）',fn:()=>lessonAction('講義',2000)}},
+   station:{gate:{label:'電車に乗る（¥240）',fn:trainRide},
+            ticket:{label:'電車に乗る（¥240）',fn:trainRide},
+            kiosk:{label:'売店で買う',fn:()=>foodMenu('station')},
+            bench:{label:'ベンチで休む',fn:()=>progressAction('休憩中…',1.8,()=>{
+              S.energy=clamp(S.energy+9,0,100);advanceTime(25);toast('🚉 電車を眺めて休んだ');})}},
+   carshop:{desk:{label:'受付で相談する',fn:carShopMenu}},
+   restaurant:{register:{label:'注文する',fn:()=>foodMenu('restaurant')}},
+   cafe:{register:{label:'注文する',fn:()=>foodMenu('cafe')}},
+   konbini:{register:{label:'買い物する',fn:()=>foodMenu('konbini')}},
+   super:{register:{label:'買い物する',fn:()=>foodMenu('super')}}
+  };
+  const byPlace=A[placeId];
+  return byPlace?byPlace[stationId]||null:null;
+}
+function trainAction(name){
+  timingGame('💪 '+name+'！タイミングよく止めよう',1.25,res=>{
+    const gain=res==='perfect'?0.55:res==='good'?0.35:0.12;
+    S.skills.body+=gain;S.energy=clamp(S.energy-12,0,100);
+    S.hunger=clamp(S.hunger-7,0,100);advanceTime(40);
+    toast('💪 体力スキル Lv'+skillLv(S.skills.body));checkGoals();saveGame();updateHUD();
+  });
+}
+function readAction(){
+  progressAction('📚 本を読んでいる…',2.6,()=>{
+    S.skills.mind+=0.4;S.energy=clamp(S.energy-4,0,100);advanceTime(50);
+    toast('📚 知識スキル Lv'+skillLv(S.skills.mind));checkGoals();saveGame();updateHUD();
+  });
+}
+function gameAction(name){
+  if(!spend(300))return;
+  timingGame('🕹️ '+name+'ゲーム！',1.45,res=>{
+    const prize=res==='perfect'?1500:res==='good'?600:0;
+    S.energy=clamp(S.energy+7,0,100);advanceTime(25);
+    if(prize>0)addMoney(prize,'ゲームの景品を換金');
+    else toast('🕹️ 楽しかった！（景品なし）');
+    updateHUD();
+  });
+}
+function buyClothes(){
+  showPanel('<h2>👕 服を選んで（¥4,000）</h2><div class="swatches" id="clothSw"></div>'+
+    '<button class="grayBtn" id="panelClose">やめる</button>');
+  const wrap=$('clothSw');
+  CLOTH_COLORS.forEach(c=>{
+    const d=document.createElement('div');d.className='sw';
+    d.style.background='#'+c.toString(16).padStart(6,'0');
+    d.onclick=()=>{closePanel();if(spend(4000)){G.color=c;buildPlayerMesh();
+      toast('👕 着替えた！');sfx.ok();saveGame();sendPresenceSoon();}};
+    wrap.appendChild(d);
+  });
+  $('panelClose').onclick=closePanel;
+}
+function lessonAction(name,price){
+  if(!spend(price))return;
+  progressAction('🎹 '+name+'レッスン中…',2.6,()=>{
+    S.skills.mind+=0.55;S.energy=clamp(S.energy-9,0,100);advanceTime(60);
+    toast('🎓 知識スキル Lv'+skillLv(S.skills.mind));checkGoals();saveGame();updateHUD();
+  });
+}
+function trainRide(){
+  if(!spend(240))return;
+  progressAction('🚃 電車に乗っている…',2.4,()=>{
+    advanceTime(25);
+    exitPlaceSilent();
+    G.pos.set(-8,0,-8);G.ry=Math.PI;G.camYaw=0;
+    toast('🚃 街の反対側に着いた');
+  });
+}
+function exitPlaceSilent(){
+  G.scene='town';
+}
+function fishingAction(){
+  timingGame('🎣 魚がかかった！タイミングよく止めよう',1.35,res=>{
+    S.skills.fish+=res==='perfect'?0.55:res==='good'?0.35:0.1;
+    S.energy=clamp(S.energy-5,0,100);advanceTime(30);
+    if(res==='miss')toast('🎣 逃げられた…');
+    else{
+      const fish=pick(['アジ','サバ','タイ','イワシ','カレイ','スズキ','ブリ']);
+      const price=Math.round((res==='perfect'?rand(900,1800):rand(300,800))*(1+S.skills.fish*0.06));
+      addMoney(price,'🎣 '+fish+'を釣って売った');
+    }
+    toast('🎣 釣りスキル Lv'+skillLv(S.skills.fish));
+    checkGoals();saveGame();updateHUD();
+  });
+}
+/* ============================================================
+   Walk-in job shifts
+   ============================================================ */
+const FISH_ITEMS=[
+ {name:'刺身盛り合わせ',fish:'マグロ',origin:'静岡',price:1280,tray:'丸・大',sec:'secSeishoku',secName:'生食'},
+ {name:'ホタテ刺身',fish:'ホタテ',origin:'北海道',price:880,tray:'丸・中',sec:'secSeishoku',secName:'生食'},
+ {name:'イカ刺身',fish:'イカ',origin:'青森',price:680,tray:'丸・中',sec:'secSeishoku',secName:'生食'},
+ {name:'カツオたたき',fish:'カツオ',origin:'高知',price:780,tray:'大',sec:'secSeishoku',secName:'生食'},
+ {name:'サーモン切身',fish:'サーモン',origin:'ノルウェー',price:598,tray:'中',sec:'secSengyo',secName:'鮮魚'},
+ {name:'ブリ切身',fish:'ブリ',origin:'鹿児島',price:698,tray:'中',sec:'secSengyo',secName:'鮮魚'},
+ {name:'サバ切身（加熱用）',fish:'サバ',origin:'千葉',price:398,tray:'小',sec:'secKanetsu',secName:'生加熱用'},
+ {name:'タラ切身',fish:'タラ',origin:'北海道',price:498,tray:'中',sec:'secKanetsu',secName:'生加熱用'},
+ {name:'アジ開き',fish:'アジ',origin:'長崎',price:450,tray:'中',sec:'secKanetsu',secName:'生加熱用'},
+ {name:'真鯛丸ごと',fish:'タイ',origin:'愛媛',price:980,tray:'大',sec:'secHiradai',secName:'平台'},
+ {name:'サンマ丸ごと',fish:'サンマ',origin:'岩手',price:350,tray:'中',sec:'secHiradai',secName:'平台'},
+ {name:'イワシ丸ごと',fish:'イワシ',origin:'千葉',price:298,tray:'小',sec:'secHiradai',secName:'平台'}
+];
+const DISHES=[
+ {name:'チキン南蛮定食',ing:'鶏肉'},{name:'ハンバーグ定食',ing:'合いびき肉'},
+ {name:'生姜焼き定食',ing:'豚肉'},{name:'焼き魚定食',ing:'サバ'},
+ {name:'オムライス',ing:'卵と鶏肉'},{name:'ナポリタン',ing:'パスタとソーセージ'}
+];
+const DRINKS=[
+ {name:'カフェラテ',syrup:'バニラ',top:'ミルクフォーム'},
+ {name:'キャラメルラテ',syrup:'キャラメル',top:'ホイップ'},
+ {name:'抹茶ラテ',syrup:'抹茶',top:'ホイップ'},
+ {name:'カフェモカ',syrup:'チョコ',top:'チョコソース'},
+ {name:'いちごラテ',syrup:'いちご',top:'いちごソース'}
+];
+const KONBINI_ITEMS=[['おにぎり',150],['サンドイッチ',320],['お茶',130],['コーヒー',120],
+ ['プリン',220],['カップ麺',210],['チョコ',160],['弁当',550],['パン',180],['アイス',190]];
+const STOCK_ITEMS=[
+ {item:'お茶のペットボトル',shelf:'shelfDrink',shelfName:'飲料棚'},
+ {item:'オレンジジュース',shelf:'shelfDrink',shelfName:'飲料棚'},
+ {item:'ポテトチップス',shelf:'shelfSnack',shelfName:'お菓子棚'},
+ {item:'チョコレート',shelf:'shelfSnack',shelfName:'お菓子棚'},
+ {item:'洗濯洗剤',shelf:'shelfDaily',shelfName:'日用品棚'},
+ {item:'ティッシュ',shelf:'shelfDaily',shelfName:'日用品棚'},
+ {item:'トマト',shelf:'shelfVeg',shelfName:'野菜棚'},
+ {item:'キャベツ',shelf:'shelfVeg',shelfName:'野菜棚'},
+ {item:'食パン',shelf:'shelfBread',shelfName:'パン棚'},
+ {item:'クロワッサン',shelf:'shelfBread',shelfName:'パン棚'},
+ {item:'冷凍餃子',shelf:'shelfFrozen',shelfName:'冷凍食品棚'},
+ {item:'アイスクリーム',shelf:'shelfFrozen',shelfName:'冷凍食品棚'}];
+const DOCS=[
+ {doc:'請求書',to:'accounting',toName:'経理部'},{doc:'報告書',to:'bossDesk',toName:'部長席'},
+ {doc:'会議資料',to:'meeting',toName:'会議室'},{doc:'見積書',to:'mateDesk',toName:'同僚の席'},
+ {doc:'契約書',to:'bossDesk',toName:'部長席'},{doc:'領収書',to:'accounting',toName:'経理部'},
+ {doc:'プレゼン資料',to:'meeting',toName:'会議室'},{doc:'回覧板',to:'mateDesk2',toName:'同僚の席'}];
+function choiceStep(station,text,correct,wrongPool,carry,carryColor){
+  const wrong=shuffle(wrongPool.filter(w=>w!==correct)).slice(0,2);
+  return{station,text,kind:'choice',carry,carryColor,
+    choices:shuffle([{label:correct,correct:true}].concat(wrong.map(w=>({label:w,correct:false}))))};
+}
+const JOB_DEFS={
+ restaurant:{place:'restaurant',name:'厨房シフト',orders:6,base:950,par:80,makeOrder(){
+   const d=pick(DISHES),table=randi(1,6);
+   return{title:'注文：'+d.name+'（'+table+'番テーブル）',steps:[
+     {station:'board',text:'注文票ボードで注文を確認',kind:'press',progress:0.7},
+     choiceStep('fridge','冷蔵庫から「'+d.ing+'」を取る',d.ing,DISHES.map(x=>x.ing),'食材ケース',0xf2b183),
+     {station:'board2',text:'まな板で食材を切る',kind:'press',progress:1.4,carry:'ボウル',carryColor:0xdfe6ea},
+     {station:'stove',text:'コンロで焼く（焼き加減！）',kind:'timing',timingLabel:'🔥 焼き加減！緑のゾーンで止めよう',carry:'フライパン',carryColor:0x333a45},
+     {station:'plating',text:'盛り付け台で盛り付ける',kind:'press',progress:1.1,carry:d.name,carryColor:0xffffff},
+     {station:'table'+table,text:table+'番テーブルへ配膳する',kind:'judge',
+      judgeStations:['table1','table2','table3','table4','table5','table6'],carry:null}
+   ]};}},
+ cafe:{place:'cafe',name:'カフェシフト',orders:6,base:800,par:70,makeOrder(){
+   const d=pick(DRINKS),table=randi(1,5);
+   return{title:'注文：'+d.name+'（'+table+'番テーブル）',steps:[
+     {station:'register',text:'レジで注文を受ける',kind:'press',progress:0.7},
+     {station:'cups',text:'カップ棚からカップを取る',kind:'press',progress:0.8,carry:'カップ',carryColor:0xffffff},
+     {station:'espresso',text:'エスプレッソを抽出する',kind:'press',progress:1.3,carry:'カップ',carryColor:0x8a5a33},
+     {station:'milk',text:'ミルクを注ぐ',kind:'press',progress:1.0,carry:'カップ',carryColor:0xf5e8d8},
+     choiceStep('syrup','シロップ棚で「'+d.syrup+'」を選ぶ',d.syrup,DRINKS.map(x=>x.syrup),'カップ',0xf5e8d8),
+     choiceStep('topping','トッピング台で「'+d.top+'」をのせる',d.top,DRINKS.map(x=>x.top),d.name,0xffffff),
+     {station:'table'+table,text:table+'番テーブルへ配膳する',kind:'judge',
+      judgeStations:['table1','table2','table3','table4','table5'],carry:null}
+   ]};}},
+ konbini:{place:'konbini',name:'レジ打ちシフト',orders:6,base:750,par:60,makeOrder(){
+   const n=randi(2,4),items=shuffle(KONBINI_ITEMS).slice(0,n);
+   const total=items.reduce((a,i)=>a+i[1],0);
+   const pay=total<=900?1000:total<=4500?5000:10000;
+   const change=pay-total;
+   const wrongs=[change+100,Math.max(0,change-100),change+50].filter((v,i,a)=>v!==change&&a.indexOf(v)===i);
+   return{title:'お客さん：'+items.map(i=>i[0]).join('、'),steps:[
+     {station:'register',text:'レジでお客さんを迎える',kind:'press',progress:0.7},
+     {station:'scanner',text:'スキャナーで'+n+'点をスキャン',kind:'press',progress:0.5+n*0.35,carry:'商品',carryColor:0xf2b134},
+     {station:'bagging',text:'袋詰め台で袋に詰める',kind:'press',progress:1.0,carry:'買い物袋',carryColor:0xffffff},
+     {station:'register',text:'合計'+yen(total)+'、'+yen(pay)+'預かり。お釣りは？',kind:'choice',
+      choices:shuffle([{label:yen(change),correct:true}]
+        .concat(wrongs.slice(0,2).map(w=>({label:yen(w),correct:false})))),carry:null}
+   ]};}},
+ super:{place:'super',name:'品出しシフト',orders:6,base:520,par:45,makeOrder(){
+   const it=pick(STOCK_ITEMS);
+   return{title:'品出し：'+it.item,steps:[
+     {station:'cart',text:'台車から「'+it.item+'」を取る',kind:'press',progress:0.9,carry:'段ボール（'+it.item+'）',carryColor:0xc9a06a},
+     {station:it.shelf,text:'正しい棚に並べる',kind:'judge',
+      judgeStations:['shelfDrink','shelfSnack','shelfDaily','shelfVeg','shelfBread','shelfFrozen'],carry:null}
+   ]};}},
+ fish:{place:'super',name:'鮮魚コーナーシフト',orders:5,base:1050,par:90,makeOrder(){
+   const it=pick(FISH_ITEMS);
+   const labelOK=it.name+'／'+it.origin+'産／'+yen(it.price);
+   const labelWrong=[it.name+'／'+it.origin+'産／'+yen(it.price+100),
+                     it.name+'／'+pick(FISH_ITEMS.filter(f=>f.origin!==it.origin)).origin+'産／'+yen(it.price)];
+   return{title:'注文票：'+it.name+'（'+it.origin+'産・'+yen(it.price)+'・'+it.secName+'へ）',steps:[
+     {station:'fishBoard',text:'注文票ボードで注文を確認',kind:'press',progress:0.7},
+     choiceStep('iceCase','氷のケースから「'+it.fish+'」を選ぶ',it.fish,
+       FISH_ITEMS.map(f=>f.fish),it.fish,0xf6b8c1),
+     {station:'fishBoard2',text:'まな板で切る',kind:'press',progress:1.5,carry:'切り身',carryColor:0xfdf0f2},
+     choiceStep('trayShelf','トレー棚で「'+it.tray+'」トレーを選ぶ',it.tray,
+       ['小','中','大','特大','丸・小','丸・中','丸・大'],'トレー（'+it.name+'）',0x222831),
+     {station:'fishPlating',text:'盛り付け台で盛り付ける',kind:'press',progress:1.2,carry:it.name,carryColor:0x222831},
+     {station:'labelPrinter',text:'値札プリンターで正しい値札を選ぶ',kind:'choice',
+      choices:shuffle([{label:labelOK,correct:true}]
+        .concat(labelWrong.map(w=>({label:w,correct:false})))),carry:it.name,carryColor:0x222831},
+     {station:it.sec,text:'「'+it.secName+'」の区画に並べる',kind:'judge',
+      judgeStations:['secSeishoku','secSengyo','secKanetsu','secHiradai'],carry:null}
+   ]};}},
+ office:{place:'office',name:'オフィス勤務',orders:6,base:900,par:50,makeOrder(){
+   const d=pick(DOCS);
+   return{title:'書類：'+d.doc+' → '+d.toName,steps:[
+     {station:'myDesk',text:'自分のデスクで「'+d.doc+'」を取る',kind:'press',progress:0.8,carry:d.doc,carryColor:0xffffff},
+     {station:d.to,text:'「'+d.toName+'」へ届ける',kind:'judge',
+      judgeStations:['bossDesk','mateDesk','mateDesk2','accounting','meeting'],carry:null}
+   ]};}},
+ officeOT:{place:'office',name:'残業シフト',orders:8,base:1350,par:50,makeOrder(){
+   return JOB_DEFS.office.makeOrder();}}
+};
+function startShift(type){
+  const def=JOB_DEFS[type];if(!def)return;
+  if(G.scene!==def.place){toast('店の中に入ってからシフトを始めてね');return;}
+  const orders=[];for(let i=0;i<def.orders;i++)orders.push(def.makeOrder());
+  G.job={type,def,orders,orderIdx:0,stepIdx:0,combo:0,misses:0,earned:0,
+         orderStart:performance.now(),doneOrders:0};
+  const u=playerMeshHolder.mesh.userData;u.cap.visible=true;
+  setCarry(null);
+  toast('▶ '+def.name+'開始！光るマーカーを追って働こう',3600);
+  sfx.ok();updateJobHUD();
+}
+function currentStep(){
+  if(!G.job||G.job.type==='delivery')return null;
+  const o=G.job.orders[G.job.orderIdx];
+  return o?o.steps[G.job.stepIdx]:null;
+}
+function stationWorld(placeId,stationId){
+  const inter=interiors[placeId];
+  const s=inter&&inter.stations[stationId];
+  return s?{x:s.wx,z:s.wz,label:s.label}:null;
+}
+function updateJobHUD(){
+  const card=$('jobCard');
+  if(!G.job){card.classList.add('hidden');marker.visible=false;markerTarget=null;return;}
+  card.classList.remove('hidden');
+  if(G.job.type==='delivery'){
+    const t=G.job.targets[G.job.orderIdx];
+    $('jobOrder').textContent='🚚 配達 '+(G.job.orderIdx+1)+' / '+G.job.targets.length+
+      '　稼ぎ '+yen(G.job.earned);
+    $('jobStep').textContent=t?('緑のマーカーへ配達：'+t.name):'';
+    $('jobSub').textContent='車でマーカーに入って「配達する」';
+    if(t){markerTarget={x:t.x,z:t.z};marker.position.set(t.x,0,t.z);marker.visible=true;}
+    return;
+  }
+  const job=G.job,order=job.orders[job.orderIdx],step=currentStep();
+  $('jobOrder').textContent=job.def.name+'　'+(job.orderIdx+1)+' / '+job.orders.length+
+    '件目　🔥コンボ '+job.combo+'　稼ぎ '+yen(job.earned);
+  $('jobStep').textContent=step?step.text:'';
+  $('jobSub').textContent=order?order.title:'';
+  if(step&&step.kind!=='judge'){
+    const w=stationWorld(job.def.place,step.station);
+    if(w){markerTarget=w;marker.position.set(w.x,0,w.z);marker.visible=true;}
+  }else{
+    marker.visible=false;markerTarget=null;
+    if(step)$('jobSub').textContent=(order?order.title+'　':'')+'（マーカーなし：自分で選んで歩いて行こう）';
+  }
+}
+function jobMiss(msg){
+  if(!G.job)return;
+  G.job.misses++;G.job.combo=0;sfx.bad();
+  toast('💦 '+msg+'（コンボリセット）');
+  updateJobHUD();
+}
+function advanceStep(){
+  const job=G.job,step=currentStep();
+  if(step&&step.carry!==undefined)setCarry(step.carry,step.carryColor);
+  job.stepIdx++;
+  const order=job.orders[job.orderIdx];
+  if(job.stepIdx>=order.steps.length)completeOrder();
+  else updateJobHUD();
+}
+function completeOrder(){
+  const job=G.job;
+  const elapsed=(performance.now()-job.orderStart)/1000;
+  const speedRatio=clamp((job.def.par-elapsed)/job.def.par,0,1);
+  const tip=Math.round(job.def.base*0.6*speedRatio);
+  const comboBonus=job.combo*40;
+  const pay=Math.round((job.def.base+tip+comboBonus)*(1+S.skills.work*0.03));
+  job.earned+=pay;job.combo++;job.doneOrders++;
+  setCarry(null);sfx.coin();
+  toast('✅ 完了！ +'+yen(pay)+(tip>0?'（チップ '+yen(tip)+'）':'')+
+        (job.combo>1?' 🔥'+job.combo+'コンボ':''),3000);
+  job.orderIdx++;job.stepIdx=0;job.orderStart=performance.now();
+  if(job.orderIdx>=job.orders.length)finishShift(true);
+  else updateJobHUD();
+}
+function finishShift(completedAll){
+  const job=G.job;if(!job)return;
+  let bonus=0;
+  if(completedAll&&job.misses===0&&job.doneOrders>0)bonus=1500;
+  const total=job.earned+bonus;
+  const done=job.doneOrders,type=job.type;
+  G.job=null;setCarry(null);
+  playerMeshHolder.mesh.userData.cap.visible=false;
+  updateJobHUD();
+  if(done>0){
+    S.stats.jobs++;
+    if(type==='fish')S.stats.fishJobs++;
+    if(type==='delivery')S.stats.deliveries+=done;
+    S.skills.work+=0.25+done*0.06;
+    S.energy=clamp(S.energy-done*(type==='officeOT'?4.5:3),0,100);
+    S.hunger=clamp(S.hunger-done*3,0,100);
+    advanceTime(done*18);
+    if(total>0)addMoney(total,'シフト給料');
+  }
+  saveGame();checkGoals();updateHUD();
+  showPanel('<h2>'+(completedAll?'🎉 シフト完了！':'シフト終了')+'</h2>'+
+    '<p>完了 '+done+'件 ／ ミス '+job.misses+'回'+
+    (bonus?'<br>✨ ノーミス賞 +'+yen(bonus):'')+
+    '<br>給料 <b style="font-size:19px;color:#b06a00">'+yen(total)+'</b>'+
+    '<br>所持金 '+yen(S.money)+' ／ 仕事スキル Lv'+skillLv(S.skills.work)+'</p>'+
+    '<button class="primaryBtn" id="panelClose">おつかれさま！</button>');
+  $('panelClose').onclick=closePanel;
+  sfx.good();
+}
+function quitShift(){
+  if(!G.job)return;
+  confirmPanel('シフトを終了する','働いた分（'+yen(G.job.earned)+'）はもらえます。','終了する',()=>{
+    if(G.job&&G.job.type==='delivery')endDeliveryCleanup();
+    finishShift(false);
+  });
+}
+/* called when player presses action near a station during a shift.
+   returns true if handled */
+function tryJobInteract(stationId){
+  const job=G.job,step=currentStep();
+  if(!job||!step||G.busy)return false;
+  if(step.kind==='judge'){
+    if(step.judgeStations.includes(stationId)){
+      if(stationId===step.station){sfx.ok();advanceStep();}
+      else{
+        const inter=interiors[job.def.place];
+        const wrong=inter.stations[stationId];
+        jobMiss('そこは「'+(wrong?wrong.label:'')+'」…違う場所だ');
+      }
+      return true;
+    }
+    return false;
+  }
+  if(stationId!==step.station)return false;
+  if(step.kind==='press'){
+    progressAction(step.text+'…',step.progress||1,()=>{sfx.ok();advanceStep();});
+    return true;
+  }
+  if(step.kind==='timing'){
+    timingGame(step.timingLabel||'タイミングよく止めよう',1.2,res=>{
+      if(res==='miss')jobMiss('焼きすぎた…');
+      advanceStep();
+    });
+    return true;
+  }
+  if(step.kind==='choice'){
+    showPanel('<h2>'+step.text+'</h2><div id="choiceItems"></div>');
+    const wrap=$('choiceItems');
+    step.choices.forEach(c=>{
+      const b=document.createElement('button');b.className='menuBtn';b.textContent=c.label;
+      b.onclick=()=>{
+        closePanel();
+        if(c.correct){sfx.ok();advanceStep();}
+        else jobMiss('選び間違えた…もう一度');
+      };
+      wrap.appendChild(b);
+    });
+    return true;
+  }
+  return false;
+}
+
+/* ---------- delivery job (drive to markers) ---------- */
+let vanMesh=null;
+function ensureVan(){
+  if(!vanMesh){
+    vanMesh=makeCarMesh(0xf5f5f5);
+    const sign=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.6,0.08),
+      new THREE.MeshLambertMaterial({map:signTexture('配達便','#2c7a38')}));
+    sign.position.set(0,1.0,-2.1);sign.rotation.y=Math.PI;vanMesh.add(sign);
+  }
+  return vanMesh;
+}
+function parkVan(){
+  const van=ensureVan();
+  van.position.set(29,0,31);van.rotation.y=-Math.PI/2;
+  van.userData.parked={x:29,z:31,ry:-Math.PI/2};
+}
+function startDelivery(){
+  if(G.job){toast('今のシフトを終えてからね');return;}
+  const spots=shuffle(PLACES.filter(p=>!p.open&&p.id!=='station')).slice(0,3).map(p=>{
+    const dp=doorPos(p);
+    return{name:p.name+'前',x:dp.x+(p.facing==='E'?3.4:p.facing==='W'?-3.4:0),
+           z:dp.z+(p.facing==='S'?3.4:p.facing==='N'?-3.4:0)};
+  });
+  G.job={type:'delivery',def:{name:'配達シフト',base:1200,par:70},targets:spots,
+         orderIdx:0,combo:0,misses:0,earned:0,doneOrders:0,orderStart:performance.now()};
+  playerMeshHolder.mesh.userData.cap.visible=true;
+  toast('🚚 配達シフト開始！配達バンに乗って緑マーカーへ',3800);
+  updateJobHUD();
+}
+function endDeliveryCleanup(){
+  if(G.inCar&&G.vehicle&&G.vehicle.kind==='van')exitVehicle();
+  parkVan();
+}
+function tryDeliver(){
+  const job=G.job;
+  if(!job||job.type!=='delivery')return false;
+  const t=job.targets[job.orderIdx];if(!t)return false;
+  const d=dist2d(G.pos.x,G.pos.z,t.x,t.z);
+  if(d>5){toast('配達先まであと '+Math.round(d)+'m');return true;}
+  const elapsed=(performance.now()-job.orderStart)/1000;
+  const tip=Math.round(700*clamp((job.def.par-elapsed)/job.def.par,0,1));
+  const pay=job.def.base+tip+job.combo*40;
+  job.earned+=pay;job.combo++;job.doneOrders++;
+  sfx.coin();toast('📦 配達完了！ +'+yen(pay)+(tip?'（チップ '+yen(tip)+'）':''),3000);
+  job.orderIdx++;job.orderStart=performance.now();
+  if(job.orderIdx>=job.targets.length){
+    const doneAll=true;
+    endDeliveryCleanup();
+    finishShift(doneAll);
+  }else updateJobHUD();
+  return true;
+}
+
+/* ---------- player car ---------- */
+let playerCarMesh=null;
+function hasCar(){return S.carOwned||S.day<=S.rentCarUntilDay;}
+function spawnPlayerCar(atShop){
+  if(!hasCar()){if(playerCarMesh)playerCarMesh.visible=false;return;}
+  if(!playerCarMesh)playerCarMesh=makeCarMesh(S.carColor);
+  playerCarMesh.visible=true;
+  playerCarMesh.userData.bodyMat.color.setHex(S.carOwned?S.carColor:0x7a8a99);
+  if(atShop||!playerCarMesh.userData.parked){
+    const p=placeById.carshop,dp=doorPos(p);
+    playerCarMesh.position.set(dp.x-3.4,0,dp.z+3);
+    playerCarMesh.rotation.y=Math.PI/2;
+    playerCarMesh.userData.parked={x:dp.x-3.4,z:dp.z+3,ry:Math.PI/2};
+  }
+}
+function enterVehicle(kind){
+  const mesh=kind==='van'?ensureVan():playerCarMesh;
+  if(!mesh)return;
+  G.inCar=true;
+  G.vehicle={kind,mesh,speed:0,ry:mesh.rotation.y};
+  G.pos.copy(mesh.position);
+  playerMeshHolder.mesh.visible=false;
+  toast(kind==='van'?'🚚 配達バンに乗った（W/Sで前後、A/Dでハンドル）':'🚗 車に乗った（W/Sで前後、A/Dでハンドル）');
+  beep(440,.1);
+}
+function exitVehicle(){
+  if(!G.inCar||!G.vehicle)return;
+  const mesh=G.vehicle.mesh;
+  mesh.userData.parked={x:mesh.position.x,z:mesh.position.z,ry:G.vehicle.ry};
+  G.inCar=false;
+  const side=2.0;
+  G.pos.set(mesh.position.x+Math.cos(G.vehicle.ry)*side,0,
+            mesh.position.z-Math.sin(G.vehicle.ry)*side);
+  G.ry=G.vehicle.ry;G.vehicle=null;
+  playerMeshHolder.mesh.visible=true;
+  beep(380,.09);
+}
+/* ============================================================
+   Controls / movement / interaction
+   ============================================================ */
+const keys={};
+let joyVec={x:0,y:0};
+function panelOpen(){return !$('panelOverlay').classList.contains('hidden');}
+function typing(){return document.activeElement===$('chatInput')||
+  document.activeElement===$('nameInput')||document.activeElement===$('roomInput');}
+addEventListener('keydown',e=>{
+  if(typing())return;
+  keys[e.code]=true;
+  if(e.code==='Space'){e.preventDefault();doJump();}
+  if(e.code==='KeyE')doAction();
+  if(e.code==='KeyQ')doEmote('wave');
+});
+addEventListener('keyup',e=>{keys[e.code]=false;});
+/* camera drag */
+let camDrag=null;
+renderer.domElement.addEventListener('pointerdown',e=>{
+  camDrag={id:e.pointerId,x:e.clientX,y:e.clientY};
+});
+addEventListener('pointermove',e=>{
+  if(camDrag&&e.pointerId===camDrag.id){
+    G.camYaw-=(e.clientX-camDrag.x)*0.0052;
+    G.camPitch=clamp(G.camPitch+(e.clientY-camDrag.y)*0.004,0.08,1.25);
+    camDrag.x=e.clientX;camDrag.y=e.clientY;
+  }
+});
+addEventListener('pointerup',e=>{if(camDrag&&e.pointerId===camDrag.id)camDrag=null;});
+addEventListener('pointercancel',()=>{camDrag=null;});
+/* joystick */
+(function(){
+  const base=$('joyBase'),knob=$('joyKnob');
+  let active=null;
+  function setKnob(dx,dy){knob.style.transform='translate(calc(-50% + '+dx+'px),calc(-50% + '+dy+'px))';}
+  base.addEventListener('pointerdown',e=>{active=e.pointerId;base.setPointerCapture(e.pointerId);move(e);});
+  base.addEventListener('pointermove',e=>{if(e.pointerId===active)move(e);});
+  function end(e){if(e.pointerId===active){active=null;joyVec={x:0,y:0};setKnob(0,0);}}
+  base.addEventListener('pointerup',end);base.addEventListener('pointercancel',end);
+  function move(e){
+    const r=base.getBoundingClientRect();
+    let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+    const d=Math.hypot(dx,dy),max=r.width/2-8;
+    if(d>max){dx*=max/d;dy*=max/d;}
+    setKnob(dx,dy);
+    joyVec={x:dx/max,y:dy/max};
+  }
+})();
+function doJump(){
+  if(!G.started||G.inCar||G.busy||panelOpen())return;
+  if(G.onGround){G.vy=5.4;G.onGround=false;doEmote('jump',true);}
+}
+function doEmote(kind,silent){
+  if(!G.started)return;
+  G.emote=kind;G.emoteT=0;
+  if(!silent)sendEvent({kind:'emote',emote:kind});
+}
+$('jumpBtn').onclick=doJump;
+$('waveBtn').onclick=()=>doEmote('wave');
+$('actionBtn').onclick=()=>doAction();
+
+function collide(pos,r){
+  const cols=activeColliders();
+  for(const c of cols){
+    const nx=clamp(pos.x,c.minX,c.maxX),nz=clamp(pos.z,c.minZ,c.maxZ);
+    const dx=pos.x-nx,dz=pos.z-nz,d2=dx*dx+dz*dz;
+    if(d2<r*r){
+      if(d2>0.0001){
+        const d=Math.sqrt(d2);
+        pos.x=nx+dx/d*r;pos.z=nz+dz/d*r;
+      }else{
+        const left=pos.x-c.minX,right=c.maxX-pos.x,top=pos.z-c.minZ,bot=c.maxZ-pos.z;
+        const m=Math.min(left,right,top,bot);
+        if(m===left)pos.x=c.minX-r;else if(m===right)pos.x=c.maxX+r;
+        else if(m===top)pos.z=c.minZ-r;else pos.z=c.maxZ+r;
+      }
+    }
+  }
+}
+let moveSpeedNow=0;
+function updateMovement(dt){
+  const canMove=G.started&&!G.busy&&!panelOpen()&&!typing();
+  let ix=0,iz=0;
+  if(canMove){
+    if(keys.KeyW||keys.ArrowUp)iz-=1;
+    if(keys.KeyS||keys.ArrowDown)iz+=1;
+    if(keys.KeyA||keys.ArrowLeft)ix-=1;
+    if(keys.KeyD||keys.ArrowRight)ix+=1;
+    ix+=joyVec.x;iz+=joyVec.y;
+  }
+  const mag=Math.hypot(ix,iz);
+  if(G.inCar&&G.vehicle){
+    updateDriving(dt,canMove?ix:0,canMove?iz:0);
+    moveSpeedNow=Math.abs(G.vehicle.speed);
+    return;
+  }
+  let vx=0,vz=0;
+  if(mag>0.12){
+    const n=Math.min(1,mag);
+    ix/=Math.max(1,mag);iz/=Math.max(1,mag);
+    const run=(keys.ShiftLeft||keys.ShiftRight||mag>0.92);
+    const speed=(run?6.9:4.3)*n*(S.energy<8?0.65:1);
+    const sin=Math.sin(G.camYaw),cos=Math.cos(G.camYaw);
+    // camera forward on ground = (-sin(camYaw), -cos(camYaw)) when camYaw measured from +z
+    vx=(-sin*(-iz)+cos*ix)*speed;
+    vz=(-cos*(-iz)-sin*ix)*speed;
+    const targetRy=Math.atan2(vx,vz);
+    G.ry=angleLerp(G.ry,targetRy,dt*11);
+    moveSpeedNow=speed;
+    G.stepTimer-=dt*speed;
+    if(G.stepTimer<=0){G.stepTimer=2.4;sfx.step();}
+  }else moveSpeedNow=0;
+  G.pos.x+=vx*dt;G.pos.z+=vz*dt;
+  // gravity / jump
+  if(!G.onGround||G.pos.y>0){
+    G.vy-=15*dt;G.pos.y+=G.vy*dt;
+    if(G.pos.y<=0){G.pos.y=0;G.vy=0;G.onGround=true;}
+  }
+  collide(G.pos,0.42);
+  if(G.scene==='town'){
+    G.pos.x=clamp(G.pos.x,-56,56);G.pos.z=clamp(G.pos.z,-56,59);
+  }else{
+    const inter=interiors[G.scene];
+    if(inter){
+      G.pos.x=clamp(G.pos.x,inter.ox-inter.W/2+0.4,inter.ox+inter.W/2-0.4);
+      G.pos.z=clamp(G.pos.z,inter.oz-inter.D/2+0.4,inter.oz+inter.D/2-0.4);
+    }
+  }
+  const mesh=playerMeshHolder.mesh;
+  if(mesh){
+    mesh.position.copy(G.pos);mesh.rotation.y=G.ry;
+    animateAvatar(mesh,dt,moveSpeedNow,G.emote,G.emoteT);
+  }
+}
+function updateDriving(dt,ix,iz){
+  const v=G.vehicle;
+  const accel=-iz; // W = forward
+  if(accel>0)v.speed+=accel*11*dt;
+  else if(accel<0)v.speed+=accel*13*dt;
+  v.speed-=v.speed*0.55*dt;
+  v.speed=clamp(v.speed,-8,17);
+  if(Math.abs(v.speed)>0.25){
+    v.ry-=ix*dt*1.55*clamp(Math.abs(v.speed)/6,0.25,1)*(v.speed<0?-1:1);
+  }
+  G.pos.x+=Math.sin(v.ry)*v.speed*dt;
+  G.pos.z+=Math.cos(v.ry)*v.speed*dt;
+  G.pos.x=clamp(G.pos.x,-55,55);G.pos.z=clamp(G.pos.z,-55,58);
+  const before={x:G.pos.x,z:G.pos.z};
+  collide(G.pos,1.45);
+  if(Math.abs(before.x-G.pos.x)+Math.abs(before.z-G.pos.z)>0.02)v.speed*=0.45;
+  v.mesh.position.set(G.pos.x,0,G.pos.z);
+  v.mesh.rotation.y=v.ry;
+  G.ry=v.ry;
+  // gentle camera follow behind car
+  G.camYaw=angleLerp(G.camYaw,v.ry+Math.PI,dt*1.6);
+}
+function updateCamera(dt){
+  const dist=G.inCar?10.5:(G.scene==='town'?7.6:5.4);
+  const target=new THREE.Vector3(G.pos.x,G.pos.y+1.75,G.pos.z);
+  const cx=G.pos.x+Math.sin(G.camYaw)*Math.cos(G.camPitch)*dist;
+  const cz=G.pos.z+Math.cos(G.camYaw)*Math.cos(G.camPitch)*dist;
+  const cy=G.pos.y+1.4+Math.sin(G.camPitch)*dist;
+  const desired=new THREE.Vector3(cx,cy,cz);
+  if(G.scene!=='town'){
+    const inter=interiors[G.scene];
+    if(inter){
+      desired.x=clamp(desired.x,inter.ox-inter.W/2-1.5,inter.ox+inter.W/2+1.5);
+      desired.z=clamp(desired.z,inter.oz-inter.D/2-1.5,inter.oz+inter.D/2+1.5);
+      desired.y=Math.min(desired.y,7.5);
+    }
+  }
+  camera.position.lerp(desired,1-Math.pow(0.0001,dt));
+  camera.lookAt(target);
+  // keep sun shadow centered on player
+  sun.position.set(G.pos.x+Math.cos((S.minutes/60-6)/12*Math.PI)*55,
+                   Math.max(14,Math.sin((S.minutes/60-6)/12*Math.PI)*60),G.pos.z+30);
+  sun.target.position.set(G.pos.x,0,G.pos.z);
+}
+
+/* ---------- interaction detection ---------- */
+const OUTDOOR_POINTS=[
+ {x:31,z:15,label:'ベンチで休む',fn:()=>progressAction('公園で休憩中…',1.8,()=>{
+   S.energy=clamp(S.energy+11,0,100);advanceTime(25);toast('🌳 気持ちいい風。体力+11');})},
+ {x:12,z:44.4,label:'釣りをする',fn:fishingAction},
+ {x:-6,z:44.4,label:'釣りをする',fn:fishingAction}
+];
+function findInteract(){
+  if(!G.started||G.busy||panelOpen())return null;
+  const px=G.pos.x,pz=G.pos.z;
+  if(G.inCar){
+    if(G.job&&G.job.type==='delivery'){
+      const t=G.job.targets[G.job.orderIdx];
+      if(t&&dist2d(px,pz,t.x,t.z)<=5.2)return{label:'📦 配達する',fn:()=>tryDeliver()};
+    }
+    return{label:'車を降りる',fn:exitVehicle};
+  }
+  if(G.scene==='town'){
+    // delivery van
+    const van=ensureVan();
+    if(dist2d(px,pz,van.position.x,van.position.z)<3.4){
+      if(G.job&&G.job.type==='delivery')
+        return{label:'🚚 配達バンに乗る',fn:()=>enterVehicle('van')};
+      if(!G.job)
+        return{label:'🚚 配達シフトを始める',fn:startDelivery};
+    }
+    if(hasCar()&&playerCarMesh&&playerCarMesh.visible&&
+       dist2d(px,pz,playerCarMesh.position.x,playerCarMesh.position.z)<3.4)
+      return{label:'🚗 車に乗る',fn:()=>enterVehicle('own')};
+    let best=null,bestD=3.0;
+    PLACES.forEach(p=>{
+      if(p.open)return;
+      const dp=doorPos(p),d=dist2d(px,pz,dp.x,dp.z);
+      if(d<bestD){bestD=d;best={label:p.name+'に入る',fn:()=>enterPlace(p)};}
+    });
+    if(best)return best;
+    for(const pt of OUTDOOR_POINTS)
+      if(dist2d(px,pz,pt.x,pt.z)<2.8)return{label:pt.label,fn:pt.fn};
+    return null;
+  }
+  // interior
+  const inter=interiors[G.scene];
+  if(!inter)return null;
+  if(dist2d(px,pz,inter.exitPoint.x,inter.exitPoint.z)<2.1&&!G.job)
+    return{label:'外に出る',fn:exitPlace};
+  let best=null,bestD=2.75;
+  const step=currentStep();
+  Object.values(inter.stations).forEach(s=>{
+    const d=dist2d(px,pz,s.wx,s.wz);
+    if(d>=bestD)return;
+    if(G.job&&G.job.type!=='delivery'){
+      const relevant=step&&(s.id===step.station||
+        (step.kind==='judge'&&step.judgeStations.includes(s.id)));
+      if(relevant){bestD=d;best={label:s.label+'：'+(step.kind==='judge'?'ここに置く／渡す':step.text),
+        fn:()=>tryJobInteract(s.id)};}
+    }else if(!G.job){
+      const act=stationAction(G.scene,s.id);
+      if(act){bestD=d;best={label:act.label,fn:act.fn};}
+    }
+  });
+  return best;
+}
+let interactTimer=0;
+function updateInteract(dt){
+  interactTimer-=dt;
+  if(interactTimer>0)return;
+  interactTimer=0.12;
+  G.interactTarget=findInteract();
+  const prompt=$('prompt'),btn=$('actionBtn');
+  if(G.interactTarget){
+    prompt.textContent=G.interactTarget.label;
+    prompt.classList.remove('hidden');
+    btn.textContent='アクション';
+    btn.disabled=false;
+  }else{
+    prompt.classList.add('hidden');
+    btn.disabled=true;
+  }
+  // job distance readout
+  if(G.job&&markerTarget){
+    const d=dist2d(G.pos.x,G.pos.z,markerTarget.x,markerTarget.z);
+    const sub=$('jobSub');
+    if(G.job.type!=='delivery'){
+      const order=G.job.orders[G.job.orderIdx];
+      sub.textContent=(order?order.title+'　':'')+'次の場所まで '+Math.max(0,d-1).toFixed(0)+'m';
+    }else{
+      sub.textContent='配達先まで '+Math.max(0,d-2).toFixed(0)+'m（車でマーカーに入って「配達する」）';
+    }
+  }
+}
+function doAction(){
+  if(!G.started||G.busy||panelOpen())return;
+  const t=G.interactTarget||findInteract();
+  if(t)t.fn();
+}
+
+/* ---------- HUD / menu / minimap ---------- */
+function updateHUD(){
+  if(!G.started)return;
+  $('clockLine').textContent=fmtClock()+' '+WEATHER_ICON[G.weather]+
+    (G.scene!=='town'?'　📍'+placeById[G.scene].name:'');
+  $('moneyLine').textContent=yen(S.money);
+  $('hungerFill').style.width=S.hunger+'%';
+  $('energyFill').style.width=S.energy+'%';
+  $('skillLine').textContent='仕事Lv'+skillLv(S.skills.work)+' 釣りLv'+skillLv(S.skills.fish)+
+    ' 体力Lv'+skillLv(S.skills.body)+' 知識Lv'+skillLv(S.skills.mind);
+  const online=1+Object.keys(remotePlayers).length;
+  $('onlineBtn').textContent='👥 オンライン '+online+'人';
+  if(G.room&&!G.solo){
+    $('roomInfo').textContent='部屋コード：'+G.room+'（友達に教えてね）';
+    $('roomInfo').classList.remove('hidden');
+  }
+}
+$('menuBtn').onclick=()=>{
+  const items=[];
+  if(G.job)items.push({label:'⏹️ シフトを終了する',sub:'働いた分はもらえます',fn:()=>{closePanel();quitShift();}});
+  items.push({label:'🎯 人生の目標',fn:goalsPanel});
+  items.push({label:'👥 オンライン一覧',fn:onlinePanel});
+  items.push({label:'🎮 操作方法',fn:helpPanel});
+  items.push({label:'💾 今すぐ保存',fn:()=>{saveGame();toast('💾 保存したよ');closePanel();}});
+  menuPanel('メニュー',fmtClock()+' ／ 所持金 '+yen(S.money)+
+    '<br>満腹 '+Math.round(S.hunger)+' ／ 体力 '+Math.round(S.energy)+
+    '<br>仕事Lv'+skillLv(S.skills.work)+' 釣りLv'+skillLv(S.skills.fish)+
+    ' 体力Lv'+skillLv(S.skills.body)+' 知識Lv'+skillLv(S.skills.mind)+
+    (S.carOwned?'<br>🚗 車を所有中':hasCar()?'<br>🔑 レンタカー利用中（'+S.rentCarUntilDay+'日目まで）':'')+
+    '<br>次の家賃：'+(S.lastRentDay+7)+'日目に '+yen(35000),items);
+};
+function goalsPanel(){
+  let html='<h2>🎯 人生の目標</h2>';
+  GOALS.forEach(g=>{
+    const done=S.goalsDone[g.id];
+    html+='<div class="goalRow'+(done?' done':'')+'"><span>'+(done?'✅ ':'⬜ ')+g.label+
+      '</span><span>'+yen(g.reward)+'</span></div>';
+  });
+  html+='<button class="grayBtn" id="panelClose">閉じる</button>';
+  showPanel(html);$('panelClose').onclick=closePanel;
+}
+function helpPanel(){
+  showPanel('<h2>🎮 操作方法</h2><p>'+
+   '移動：WASD／矢印キー／左下ジョイスティック<br>'+
+   'カメラ：マウス・指でドラッグ<br>'+
+   'アクション：Eキー／緑のボタン（店に入る・作業する）<br>'+
+   'ジャンプ：Space ／ 手を振る：Q<br>'+
+   '車：W/Sで前後、A/Dでハンドル<br><br>'+
+   '仕事は店の中を実際に歩いて働くシフト制。光る緑マーカーが次の作業先。'+
+   '「正しい棚・区画・届け先」を選ぶ場面ではマーカーが消えるので、自分で判断して歩いて行こう。<br><br>'+
+   '友達と同じ部屋コードで入ると、同じ街に集まれます。チャット・手を振る・オンライン一覧から「近くへ行く」もできます。</p>'+
+   '<button class="grayBtn" id="panelClose">閉じる</button>');
+  $('panelClose').onclick=closePanel;
+}
+const minimap=$('minimap'),mmx=minimap.getContext('2d');
+function drawMinimap(){
+  const W=minimap.width,H=minimap.height;
+  mmx.clearRect(0,0,W,H);
+  if(G.scene==='town'){
+    const scale=W/125,cx=W/2,cy=H/2;
+    const X=x=>cx+x*scale,Y=z=>cy+z*scale;
+    mmx.fillStyle='#5d9150';mmx.fillRect(0,0,W,H);
+    mmx.fillStyle='#3f96d4';mmx.fillRect(0,Y(46.5),W,H-Y(46.5));
+    mmx.fillStyle='#3c4148';
+    mmx.fillRect(0,Y(-4.5),W,9*scale);mmx.fillRect(X(-4.5),0,9*scale,H);
+    mmx.fillRect(0,Y(-28.5),W,7*scale);mmx.fillRect(0,Y(22.5),W,7*scale);
+    mmx.fillRect(X(-28.5),0,7*scale,H);mmx.fillRect(X(22.5),0,7*scale,H);
+    PLACES.forEach(p=>{
+      mmx.fillStyle=p.open?'#8fd45e':'#e8e2d2';
+      mmx.fillRect(X(p.x-p.w/2),Y(p.z-p.d/2),p.w*scale,p.d*scale);
+    });
+    if(markerTarget&&G.job){
+      mmx.fillStyle='#39e75f';
+      mmx.beginPath();mmx.arc(X(markerTarget.x),Y(markerTarget.z),6+Math.sin(performance.now()/180)*2,0,7);mmx.fill();
+    }
+    Object.values(remotePlayers).forEach(rp=>{
+      if(rp.scene!=='town')return;
+      mmx.fillStyle='#'+rp.color.toString(16).padStart(6,'0');
+      mmx.beginPath();mmx.arc(X(rp.pos.x),Y(rp.pos.z),5,0,7);mmx.fill();
+      mmx.strokeStyle='#fff';mmx.stroke();
+    });
+    // self arrow
+    mmx.save();mmx.translate(X(G.pos.x),Y(G.pos.z));mmx.rotate(Math.atan2(Math.sin(G.ry),-Math.cos(G.ry))+Math.PI);
+    mmx.fillStyle='#fff';mmx.beginPath();
+    mmx.moveTo(0,-8);mmx.lineTo(5.5,6);mmx.lineTo(-5.5,6);mmx.closePath();mmx.fill();
+    mmx.strokeStyle='#1d4e79';mmx.stroke();mmx.restore();
+  }else{
+    const inter=interiors[G.scene];if(!inter)return;
+    const scale=Math.min(W/(inter.W+4),H/(inter.D+4));
+    const X=x=>W/2+(x-inter.ox)*scale,Y=z=>H/2+(z-inter.oz)*scale;
+    mmx.fillStyle='#4a4238';mmx.fillRect(0,0,W,H);
+    mmx.fillStyle='#efe6d2';
+    mmx.fillRect(X(inter.ox-inter.W/2),Y(inter.oz-inter.D/2),inter.W*scale,inter.D*scale);
+    Object.values(inter.stations).forEach(s=>{
+      mmx.fillStyle='#b9a888';
+      mmx.fillRect(X(s.wx-s.w/2),Y(s.wz-s.d/2),Math.max(3,s.w*scale),Math.max(3,s.d*scale));
+    });
+    if(markerTarget&&G.job){
+      mmx.fillStyle='#39e75f';
+      mmx.beginPath();mmx.arc(X(markerTarget.x),Y(markerTarget.z),6+Math.sin(performance.now()/180)*2,0,7);mmx.fill();
+    }
+    Object.values(remotePlayers).forEach(rp=>{
+      if(rp.scene!==G.scene)return;
+      mmx.fillStyle='#'+rp.color.toString(16).padStart(6,'0');
+      mmx.beginPath();mmx.arc(X(rp.pos.x),Y(rp.pos.z),5,0,7);mmx.fill();
+      mmx.strokeStyle='#fff';mmx.stroke();
+    });
+    mmx.fillStyle='#1d4e79';
+    mmx.beginPath();mmx.arc(X(G.pos.x),Y(G.pos.z),6,0,7);mmx.fill();
+    mmx.strokeStyle='#fff';mmx.stroke();
+    mmx.fillStyle='#fff';mmx.font='bold 20px sans-serif';mmx.textAlign='center';
+    mmx.fillText(placeById[G.scene].name,W/2,24);
+  }
+}
+/* ============================================================
+   Multiplayer (PeerJS, first peer in room = hub relay)
+   ============================================================ */
+const NET={peer:null,hub:false,conns:{},hubConn:null,myId:null,
+           names:{},myPresence:null,presenceTimer:0,connecting:false,stopped:false};
+const remotePlayers={};
+function hubIdFor(room){return 'rlg-'+room+'-hub-v1';}
+function myPresence(){
+  return{t:'p',id:NET.myId,name:G.name,color:G.color,
+    x:+G.pos.x.toFixed(2),y:+G.pos.y.toFixed(2),z:+G.pos.z.toFixed(2),
+    ry:+G.ry.toFixed(3),scene:G.scene,inCar:G.inCar,
+    carColor:G.vehicle&&G.vehicle.kind==='van'?0xf5f5f5:S.carColor,
+    carry:G.carry?G.carry.label:null,carryColor:G.carry?G.carry.color:0xffffff};
+}
+function netSend(msg){
+  if(G.solo||!NET.peer)return;
+  if(NET.hub){
+    Object.values(NET.conns).forEach(c=>{try{c.send(msg);}catch(e){}});
+  }else if(NET.hubConn&&NET.hubConn.open){
+    try{NET.hubConn.send(msg);}catch(e){}
+  }
+}
+function sendPresenceSoon(){NET.presenceTimer=0;}
+function sendEvent(ev){
+  if(G.solo)return;
+  netSend(Object.assign({t:'ev',id:NET.myId,name:G.name},ev));
+}
+function startMultiplayer(room,onReady,onFail){
+  if(typeof Peer==='undefined'){onFail('通信ライブラリを読み込めなかった');return;}
+  NET.connecting=true;NET.stopped=false;
+  let settled=false;
+  const timeout=setTimeout(()=>{
+    if(!settled){settled=true;onFail('接続がタイムアウトした');}
+  },10000);
+  const ready=()=>{if(!settled){settled=true;clearTimeout(timeout);NET.connecting=false;onReady();}};
+  tryHub(room,ready,()=>{
+    // hub id taken -> join as client
+    joinAsClient(room,ready,err=>{if(!settled){settled=true;clearTimeout(timeout);onFail(err);}});
+  });
+}
+function tryHub(room,onOk,onTaken){
+  let peer;
+  try{peer=new Peer(hubIdFor(room));}catch(e){onTaken();return;}
+  let done=false;
+  peer.on('open',id=>{
+    if(done)return;done=true;
+    NET.peer=peer;NET.hub=true;NET.myId=id;NET.conns={};
+    setupHubHandlers(peer,room);
+    onOk();
+  });
+  peer.on('error',err=>{
+    if(done)return;
+    if(err&&err.type==='unavailable-id'){done=true;try{peer.destroy();}catch(e){}onTaken();}
+  });
+}
+function joinAsClient(room,onOk,onFail){
+  let peer;
+  try{peer=new Peer();}catch(e){onFail('接続に失敗した');return;}
+  let done=false;
+  peer.on('open',id=>{
+    NET.peer=peer;NET.hub=false;NET.myId=id;
+    const conn=peer.connect(hubIdFor(room),{reliable:true});
+    NET.hubConn=conn;
+    conn.on('open',()=>{
+      if(done)return;done=true;
+      conn.send({t:'hello',id:NET.myId,name:G.name,color:G.color});
+      conn.send(myPresence());
+      onOk();
+    });
+    conn.on('data',msg=>handleNetMessage(msg));
+    conn.on('close',()=>onHubGone(room));
+    conn.on('error',()=>{if(!done){done=true;onFail('部屋に接続できなかった');}});
+  });
+  peer.on('error',err=>{
+    if(!done&&err&&err.type==='peer-unavailable'){
+      // hub vanished between attempts: try becoming hub
+      done=true;try{peer.destroy();}catch(e){}
+      setTimeout(()=>tryHub(room,onOk,()=>joinAsClient(room,onOk,onFail)),400);
+    }
+  });
+  peer.on('disconnected',()=>{try{peer.reconnect();}catch(e){}});
+}
+function setupHubHandlers(peer,room){
+  peer.on('connection',conn=>{
+    NET.conns[conn.peer]=conn;
+    conn.on('data',msg=>{
+      if(msg.t==='hello'){
+        NET.names[conn.peer]=msg.name;
+        // send roster of everyone currently present
+        const roster=Object.values(remotePlayers).map(rp=>rp.lastPresence).filter(Boolean);
+        if(NET.myPresence)roster.push(NET.myPresence);
+        try{conn.send({t:'roster',players:roster});}catch(e){}
+        broadcastExcept({t:'ev',id:conn.peer,kind:'join',name:msg.name},conn.peer);
+        return;
+      }
+      handleNetMessage(msg);
+      broadcastExcept(msg,conn.peer);
+    });
+    conn.on('close',()=>{
+      const name=NET.names[conn.peer]||'誰か';
+      delete NET.conns[conn.peer];delete NET.names[conn.peer];
+      removeRemote(conn.peer,true);
+      broadcastExcept({t:'ev',id:conn.peer,kind:'leave',name},conn.peer);
+    });
+  });
+  peer.on('disconnected',()=>{try{peer.reconnect();}catch(e){}});
+}
+function broadcastExcept(msg,exceptId){
+  Object.entries(NET.conns).forEach(([id,c])=>{
+    if(id!==exceptId){try{c.send(msg);}catch(e){}}
+  });
+}
+function onHubGone(room){
+  if(NET.stopped||G.solo)return;
+  toast('🔌 部屋のホストが離れた。再接続中…');
+  Object.keys(remotePlayers).forEach(id=>removeRemote(id,false));
+  NET.hubConn=null;
+  const old=NET.peer;NET.peer=null;
+  setTimeout(()=>{
+    try{old&&old.destroy();}catch(e){}
+    // race to become the new hub; losers join as clients
+    setTimeout(()=>{
+      tryHub(room,()=>{
+        toast('👑 部屋のホストになったよ');
+        netSend(myPresence());
+      },()=>{
+        joinAsClient(room,()=>{toast('🔌 再接続したよ');},()=>{});
+      });
+    },rand(200,1400));
+  },300);
+}
+function handleNetMessage(msg){
+  if(!msg||msg.id===NET.myId)return;
+  if(msg.t==='p')applyPresence(msg,false);
+  else if(msg.t==='roster'){
+    (msg.players||[]).forEach(p=>applyPresence(p,true));
+  }
+  else if(msg.t==='chat'){
+    addChatLog(msg.name,msg.text,false);
+    const rp=remotePlayers[msg.id];
+    if(rp&&rp.mesh)setBubble(rp.mesh,msg.text);
+    beep(990,.07,'sine',.035);
+  }
+  else if(msg.t==='ev'){
+    if(msg.kind==='join'){
+      toast('👋 '+msg.name+' が街に来た！');sfx.ok();
+    }else if(msg.kind==='leave'){
+      removeRemote(msg.id,true);
+    }else if(msg.kind==='emote'){
+      const rp=remotePlayers[msg.id];
+      if(rp){rp.emote=msg.emote;rp.emoteT=0;
+        if(msg.emote==='jump')rp.jumpT=0;}
+    }
+  }
+}
+function applyPresence(p,fromRoster){
+  if(!p||!p.id||p.id===NET.myId)return;
+  let rp=remotePlayers[p.id];
+  if(!rp){
+    const mesh=makeAvatar(p.color,p.name,false);
+    mesh.position.set(p.x,p.y||0,p.z);
+    rp={id:p.id,name:p.name,color:p.color,mesh,
+        pos:new THREE.Vector3(p.x,p.y||0,p.z),ry:p.ry,scene:p.scene,
+        inCar:!!p.inCar,carMesh:null,lastSeen:performance.now(),
+        emote:null,emoteT:0,jumpT:-1,lastPresence:p,speedEst:0};
+    remotePlayers[p.id]=rp;
+    if(!fromRoster)toast('👋 '+p.name+' が街に来た！');
+    if(!S.metFriend){S.metFriend=true;saveGame();checkGoals();}
+    updateHUD();
+  }
+  rp.name=p.name;rp.scene=p.scene;rp.inCar=!!p.inCar;
+  rp.pos.set(p.x,p.y||0,p.z);rp.ry=p.ry;
+  rp.lastSeen=performance.now();rp.lastPresence=p;
+  if(rp.color!==p.color){
+    rp.color=p.color;
+    const old=rp.mesh;scene.remove(old);
+    rp.mesh=makeAvatar(p.color,p.name,false);
+    rp.mesh.position.copy(old.position);rp.mesh.rotation.y=old.rotation.y;
+  }
+  const u=rp.mesh.userData;
+  u.carryMesh.visible=!!p.carry;
+  if(p.carry)u.carryMesh.material=mat(p.carryColor||0xffffff);
+  u.cap.visible=!!p.carry||false;
+  if(p.inCar){
+    if(!rp.carMesh)rp.carMesh=makeCarMesh(p.carColor||0x888888);
+    rp.carMesh.userData.bodyMat.color.setHex(p.carColor||0x888888);
+  }
+}
+function removeRemote(id,announce){
+  const rp=remotePlayers[id];
+  if(!rp)return;
+  scene.remove(rp.mesh);
+  if(rp.carMesh)scene.remove(rp.carMesh);
+  delete remotePlayers[id];
+  if(announce)toast('👋 '+rp.name+' が帰った');
+  updateHUD();
+}
+function updateRemotes(dt){
+  const now=performance.now();
+  Object.values(remotePlayers).forEach(rp=>{
+    if(now-rp.lastSeen>6500){removeRemote(rp.id,true);return;}
+    const sameScene=rp.scene===G.scene;
+    rp.mesh.visible=sameScene&&!rp.inCar;
+    if(rp.carMesh)rp.carMesh.visible=sameScene&&rp.inCar;
+    if(!sameScene)return;
+    const prev=rp.mesh.position.clone();
+    const target=rp.inCar&&rp.carMesh?rp.carMesh.position:rp.mesh.position;
+    target.lerp(new THREE.Vector3(rp.pos.x,rp.inCar?0:rp.pos.y,rp.pos.z),
+                1-Math.pow(0.000001,dt));
+    const obj=rp.inCar&&rp.carMesh?rp.carMesh:rp.mesh;
+    obj.rotation.y=angleLerp(obj.rotation.y,rp.ry,dt*9);
+    const moved=dist2d(prev.x,prev.z,rp.mesh.position.x,rp.mesh.position.z);
+    rp.speedEst=lerp(rp.speedEst,dt>0?moved/dt:0,0.35);
+    if(rp.emote){rp.emoteT+=dt;if(rp.emoteT>1.6)rp.emote=null;}
+    let jumpY=0;
+    if(rp.jumpT>=0){
+      rp.jumpT+=dt;
+      jumpY=Math.max(0,Math.sin(Math.min(1,rp.jumpT/0.62)*Math.PI))*0.85;
+      if(rp.jumpT>0.62){rp.jumpT=-1;jumpY=0;}
+    }
+    if(!rp.inCar){
+      rp.mesh.position.y=rp.pos.y+jumpY;
+      animateAvatar(rp.mesh,dt,rp.speedEst,rp.emote,rp.emoteT);
+    }
+    const u=rp.mesh.userData;
+    if(u.bubble&&now>u.bubbleUntil){rp.mesh.remove(u.bubble);u.bubble=null;}
+  });
+  // presence broadcast ~8/sec
+  if(G.started&&!G.solo&&NET.peer){
+    NET.presenceTimer-=dt;
+    if(NET.presenceTimer<=0){
+      NET.presenceTimer=0.125;
+      NET.myPresence=myPresence();
+      netSend(NET.myPresence);
+    }
+  }
+}
+/* chat */
+function addChatLog(name,text,sys){
+  const log=$('chatLog');
+  const div=document.createElement('div');
+  div.className='chatMsg'+(sys?' sys':'');
+  div.innerHTML=sys?text:'<b></b> ';
+  if(!sys){div.querySelector('b').textContent=name;div.appendChild(document.createTextNode(text));}
+  log.appendChild(div);
+  while(log.children.length>7)log.removeChild(log.firstChild);
+  setTimeout(()=>{if(div.parentNode)div.parentNode.removeChild(div);},14000);
+}
+function sendChat(){
+  const input=$('chatInput'),text=input.value.trim();
+  if(!text)return;
+  input.value='';input.blur();
+  addChatLog(G.name,text,false);
+  if(playerMeshHolder.mesh)setBubble(playerMeshHolder.mesh,text);
+  netSend({t:'chat',id:NET.myId,name:G.name,text});
+}
+$('chatSend').onclick=sendChat;
+$('chatInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter')sendChat();
+  e.stopPropagation();
+});
+function onlinePanel(){
+  let html='<h2>👥 オンライン一覧</h2>';
+  const locName=s=>s==='town'?'街':(placeById[s]?placeById[s].name:s);
+  html+='<div class="playerRow"><span class="dot" style="background:#'+
+    G.color.toString(16).padStart(6,'0')+'"></span>'+G.name+'（自分）・'+locName(G.scene)+'</div>';
+  const list=Object.values(remotePlayers);
+  if(list.length===0)html+='<p style="margin-top:8px">まだ誰もいないよ。部屋コード「'+
+    (G.room||'-')+'」を友達に教えて、同じコードで入ってもらおう。</p>';
+  list.forEach(rp=>{
+    html+='<div class="playerRow"><span class="dot" style="background:#'+
+      rp.color.toString(16).padStart(6,'0')+'"></span>'+rp.name+'・'+locName(rp.scene)+
+      '<button data-goto="'+rp.id+'">近くへ行く</button></div>';
+  });
+  html+='<button class="grayBtn" id="panelClose">閉じる</button>';
+  showPanel(html);
+  $('panelClose').onclick=closePanel;
+  document.querySelectorAll('[data-goto]').forEach(b=>{
+    b.onclick=()=>{closePanel();teleportToPlayer(b.getAttribute('data-goto'));};
+  });
+}
+$('onlineBtn').onclick=onlinePanel;
+function teleportToPlayer(id){
+  const rp=remotePlayers[id];if(!rp)return;
+  if(G.job){toast('シフト中は移動できないよ');return;}
+  if(G.inCar)exitVehicle();
+  if(rp.scene!==G.scene){
+    if(rp.scene==='town'){G.scene='town';}
+    else{
+      const place=placeById[rp.scene];
+      if(place&&interiors[place.id])enterPlace(place);
+    }
+  }
+  G.pos.set(rp.pos.x+1.6,0,rp.pos.z+1.6);
+  G.ry=rp.ry+Math.PI;G.camYaw=G.ry+Math.PI;
+  collide(G.pos,0.42);
+  toast('✨ '+rp.name+' の近くへ来た');
+  sfx.ok();sendPresenceSoon();
+}
+/* ============================================================
+   Main loop & start flow
+   ============================================================ */
+let clockAcc=0,skyTimer=0,mapTimer=0,warnTimer=0;
+function clockTick(dt){
+  if(!G.started)return;
+  clockAcc+=dt; // 1 real second = 1 game minute
+  if(clockAcc>=1){
+    const mins=Math.floor(clockAcc);clockAcc-=mins;
+    warnTimer-=mins;
+    const quiet=warnTimer>0;
+    if(S.hunger<=0||S.energy<=2)warnTimer=30;
+    advanceTime(mins,{quiet});
+  }
+}
+let lastT=performance.now();
+function loop(){
+  requestAnimationFrame(loop);
+  const now=performance.now();
+  const dt=clamp((now-lastT)/1000,0,0.05);lastT=now;
+  if(G.started){
+    updateMovement(dt);
+    updateCamera(dt);
+    updateNPCs(dt);
+    updateRemotes(dt);
+    updateInteract(dt);
+    updateTiming(dt);
+    updateProgress(dt);
+    updateWeather(dt);
+    clockTick(dt);
+    if(G.emote){G.emoteT+=dt;if(G.emoteT>1.6)G.emote=null;}
+    const pu=playerMeshHolder.mesh&&playerMeshHolder.mesh.userData;
+    if(pu&&pu.bubble&&now>pu.bubbleUntil){playerMeshHolder.mesh.remove(pu.bubble);pu.bubble=null;}
+    // interior NPC idle sway
+    if(G.scene!=='town'&&interiors[G.scene]){
+      interiors[G.scene].npcMeshes.forEach((m,i)=>{
+        m.rotation.y+=Math.sin(now/1400+i*1.7)*0.0009;
+      });
+    }
+    skyTimer-=dt;if(skyTimer<=0){skyTimer=0.3;updateSky();}
+    mapTimer-=dt;if(mapTimer<=0){mapTimer=0.12;drawMinimap();}
+    G.saveTimer-=dt;if(G.saveTimer<=0){G.saveTimer=10;saveGame();}
+  }
+  if(marker.visible){
+    markerArrow.position.y=2.9+Math.sin(now/260)*0.28;
+    markerArrow.rotation.y+=dt*2.4;
+    const s=1+Math.sin(now/220)*0.1;
+    markerRing.scale.set(s,s,1);
+  }
+  renderer.render(scene,camera);
+}
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+/* ---------- start screen ---------- */
+let selectedColor=CLOTH_COLORS[0];
+(function initStart(){
+  let profile={};
+  try{profile=JSON.parse(localStorage.getItem('realLifeGameProfile')||'{}');}catch(e){}
+  if(profile.name)$('nameInput').value=profile.name;
+  if(profile.room)$('roomInput').value=profile.room;
+  if(profile.color!=null)selectedColor=profile.color;
+  const wrap=$('swatches');
+  CLOTH_COLORS.forEach(c=>{
+    const d=document.createElement('div');
+    d.className='sw'+(c===selectedColor?' sel':'');
+    d.style.background='#'+c.toString(16).padStart(6,'0');
+    d.onclick=()=>{
+      selectedColor=c;
+      wrap.querySelectorAll('.sw').forEach(el=>el.classList.remove('sel'));
+      d.classList.add('sel');beep(760,.05);
+    };
+    wrap.appendChild(d);
+  });
+})();
+function sanitizeRoom(s){
+  return (s||'').toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,24);
+}
+function beginGame(){
+  $('startScreen').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  buildPlayerMesh();
+  spawnPlayerCar(false);
+  parkVan();
+  G.started=true;
+  updateHUD();updateSky();drawMinimap();checkGoals();
+  try{localStorage.setItem('realLifeGameProfile',
+    JSON.stringify({name:G.name,color:G.color,room:G.room}));}catch(e){}
+  if(G.solo)toast('🏙️ '+G.name+'、街へようこそ！（一人モード）',3800);
+  else toast('🏙️ 部屋「'+G.room+'」に入った！コードを友達に教えてね',4600);
+  addChatLog('',G.solo?'一人モードで開始':'部屋コード：'+G.room+' ／ 友達と同じコードで入ると同じ街に集まれるよ',true);
+  sendPresenceSoon();
+}
+function preparePlayer(){
+  G.name=($('nameInput').value.trim()||'プレイヤー').slice(0,12);
+  G.color=selectedColor;
+  loadSave();
+}
+$('startBtn').onclick=()=>{
+  preparePlayer();
+  let room=sanitizeRoom($('roomInput').value);
+  if(!room)room='town-'+randi(1000,9999);
+  G.room=room;G.solo=false;
+  $('roomInput').value=room;
+  $('connStatus').textContent='🔌 部屋「'+room+'」に接続中…';
+  $('startBtn').disabled=true;
+  startMultiplayer(room,()=>{
+    $('connStatus').textContent='';
+    $('startBtn').disabled=false;
+    beginGame();
+  },err=>{
+    $('startBtn').disabled=false;
+    $('connStatus').textContent='⚠️ '+err+'。もう一度試すか、「一人で遊ぶ」を選んでね。';
+  });
+};
+$('soloBtn').onclick=()=>{
+  preparePlayer();
+  G.room='';G.solo=true;
+  beginGame();
+};
+parkVan();
+updateSky();
+loop();
+</script>
+</body>
+</html>
