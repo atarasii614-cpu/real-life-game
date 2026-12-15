@@ -114,6 +114,28 @@
   .playerRow{display:flex;align-items:center;gap:9px;padding:8px 2px;border-bottom:1px dashed #ddd;font-size:14.5px}
   .dot{width:16px;height:16px;border-radius:50%;flex:none;border:2px solid #fff;box-shadow:0 0 0 1px #ccc}
   .playerRow button{margin-left:auto;background:#2e75b6;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer}
+  .panel.wide{width:min(720px,97vw)}
+  /* car HUD: slim pill, only while driving */
+  #carHud{position:absolute;bottom:118px;left:50%;transform:translateX(-50%);z-index:11;
+    background:rgba(20,28,40,.78);color:#fff;border-radius:999px;padding:5px 14px;
+    font-size:12.5px;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+  #carHud .fuelLow{color:#ff9a9a;font-weight:bold}
+  /* car shop */
+  .carTopBtns{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}
+  .carMiniBtn{flex:1;min-width:96px;min-height:42px;border:2px solid #d8e2ee;background:#f2f8ff;
+    border-radius:11px;font-size:13.5px;font-weight:bold;color:#1d4e79;cursor:pointer;padding:8px 6px}
+  .carFilters{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:2px 0 8px}
+  .carFilters select{width:100%;min-height:42px;border:2px solid #d8e2ee;border-radius:10px;
+    padding:8px;font-size:14px;background:#fff;color:#333}
+  .carCount{font-size:12.5px;color:#888;margin:4px 0 6px}
+  .carRow{display:block;width:100%;text-align:left;background:#fff;border:2px solid #d8e2ee;
+    border-radius:12px;padding:10px 12px;margin:6px 0;cursor:pointer;color:#333;font:inherit}
+  .carRow:active{border-color:#2e75b6;background:#f2f8ff}
+  .carRowMain{font-size:15px;font-weight:bold}
+  .carRowPrice{float:right;font-weight:bold;color:#b06a00;font-size:15px}
+  .carRow small{display:block;font-size:11.5px;color:#888;margin-top:3px;line-height:1.45}
+  .carTag{background:#f2b134;color:#5c3d00;border-radius:6px;padding:1px 6px;font-size:11px}
+  .carTag.ev{background:#54d17a;color:#0d4d24}
   /* timing bar */
   #timingWrap{position:fixed;left:50%;bottom:250px;transform:translateX(-50%);width:min(420px,90vw);background:rgba(20,28,40,.9);border-radius:14px;padding:14px 16px;z-index:35;color:#fff;text-align:center}
   #timingBar{position:relative;height:26px;background:linear-gradient(90deg,#c0392b,#e8a33d 35%,#54d17a 45%,#54d17a 60%,#e8a33d 70%,#c0392b);border-radius:8px;margin:9px 0}
@@ -156,6 +178,10 @@
     #jobCard .order{font-size:12px}
     #jobCard .sub,#jobDetailMeta,#jobOrderList{font-size:12px}
     #carryInfo{bottom:calc(150px + env(safe-area-inset-bottom));font-size:12px;padding:4px 10px;max-width:70vw;text-align:center}
+    #carHud{bottom:calc(150px + env(safe-area-inset-bottom));font-size:11.5px;padding:4px 11px}
+    .carFilters{grid-template-columns:1fr 1fr}
+    .carRow{padding:9px 10px}
+    .carRowMain{font-size:14px}
     #prompt{bottom:calc(192px + env(safe-area-inset-bottom));font-size:13px;padding:6px 12px;
       white-space:normal;text-align:center;max-width:64vw}
     /* touch controls */
@@ -225,6 +251,7 @@
     </div>
   </div>
   <div id="carryInfo" class="hidden"></div>
+  <div id="carHud" class="hidden"></div>
   <div id="placeBar" class="hidden">
     <div id="placeTitle">家具を配置中</div>
     <div class="placeBtns">
@@ -326,8 +353,8 @@ const SAVE_PREFIX='realLifeGameSave:';
 function defaultSave(){return{
   money:30000,day:1,minutes:8*60,hunger:80,energy:90,mood:70,
   skills:{work:0,fish:0,body:0,mind:0,cook:0},
-  carOwned:false,carColor:0x2e75b6,rentCarUntilDay:0,
-  goalsDone:{},stats:{jobs:0,deliveries:0,fishJobs:0,earned:0,cooks:0,furnitureBought:0,cleanings:0},
+  carOwned:false,carColor:0x2e75b6,rentCarUntilDay:0,garage:[],activeCarUid:null,rental:null,
+  goalsDone:{},stats:{jobs:0,deliveries:0,fishJobs:0,earned:0,cooks:0,furnitureBought:0,cleanings:0,carsBought:0,refuels:0},
   lastRentDay:1,
   homeType:'oneroom',homeOwned:false,cleanliness:82,
   furnitureInventory:{},
@@ -356,6 +383,7 @@ function loadSave(){try{const raw=localStorage.getItem(saveKey());
     if(!['oneroom','ldk','house'].includes(S.homeType))S.homeType='oneroom';
     if(typeof S.cleanliness!=='number')S.cleanliness=82;
     if(typeof S.mood!=='number')S.mood=70;
+    ensureCarData();
     return true;}
 }catch(e){}return false;}
 function saveGame(){try{
@@ -457,7 +485,8 @@ const PLACES=[
  {id:'park',      name:'公園',        x:36, z:12, w:18,d:15,h:0, color:0x7ec850,roof:0,sign:'#3d8b37',facing:'W',open:true},
  {id:'river',     name:'川の釣り場',  x:12, z:44, w:16,d:4, h:0, color:0x4aa3d8,roof:0,sign:'#1d6fa8',facing:'N',open:true},
  {id:'realestate',name:'不動産屋',    x:-48,z:-16,w:11,d:10,h:6, color:0xdcecf7,roof:0x2e75b6,sign:'#1d5fa8',facing:'E'},
- {id:'furniture', name:'家具屋',      x:-48,z:16, w:11,d:10,h:6, color:0xf3dfc2,roof:0x9a6a35,sign:'#7a5230',facing:'E'}
+ {id:'furniture', name:'家具屋',      x:-48,z:16, w:11,d:10,h:6, color:0xf3dfc2,roof:0x9a6a35,sign:'#7a5230',facing:'E'},
+ {id:'gasstation',name:'ガソリンスタンド',x:49,z:-36,w:11,d:10,h:6, color:0xfdf3e0,roof:0xd64545,sign:'#c0392b',facing:'S'}
 ];
 const placeById={};PLACES.forEach(p=>placeById[p.id]=p);
 const townColliders=[];   // {minX,maxX,minZ,maxZ}
@@ -567,7 +596,7 @@ const townGroup=new THREE.Group();scene.add(townGroup);
                       local.z+(p.facing==='S'?so:p.facing==='N'?-so:0));
     sign.rotation.y=dp.ry;sign.castShadow=true;g.add(sign);p._sign=sign;
     // awning for shops
-    if(['konbini','cafe','restaurant','super','clothes','realestate','furniture'].includes(p.id)){
+    if(['konbini','cafe','restaurant','super','clothes','realestate','furniture','gasstation'].includes(p.id)){
       const aw=box(4.6,0.14,1.7,p.roof,local.x+(p.facing==='E'?0.9:p.facing==='W'?-0.9:0),3.1,
                    local.z+(p.facing==='S'?0.9:p.facing==='N'?-0.9:0),g);
       aw.rotation.y=dp.ry;
@@ -743,27 +772,66 @@ const npcs=[];
     npcs.push({mesh,route,seg,speed:rand(1.1,1.9)});
   }
 })();
-/* traffic cars */
-function makeCarMesh(color){
+/* traffic / player cars: procedural body variations per body type */
+const CAR_BODY_DIMS={
+  '軽':{w:1.55,l:3.4,bodyH:0.62,cabinW:1.4,cabinL:2.0,cabinH:0.72,cabinY:1.28,cabinZ:-0.1,wheel:0.32},
+  'コンパクト':{w:1.75,l:3.9,bodyH:0.6,cabinW:1.58,cabinL:2.0,cabinH:0.58,cabinY:1.18,cabinZ:-0.2,wheel:0.35},
+  'セダン':{w:1.85,l:4.5,bodyH:0.62,cabinW:1.65,cabinL:2.1,cabinH:0.56,cabinY:1.18,cabinZ:-0.25,wheel:0.37},
+  'ワゴン':{w:1.85,l:4.6,bodyH:0.62,cabinW:1.68,cabinL:2.9,cabinH:0.6,cabinY:1.2,cabinZ:-0.55,wheel:0.37},
+  'ミニバン':{w:1.9,l:4.7,bodyH:0.78,cabinW:1.78,cabinL:3.3,cabinH:0.82,cabinY:1.5,cabinZ:-0.35,wheel:0.38},
+  'SUV':{w:1.95,l:4.6,bodyH:0.78,cabinW:1.78,cabinL:2.7,cabinH:0.72,cabinY:1.48,cabinZ:-0.45,wheel:0.43},
+  'スポーツ':{w:1.95,l:4.5,bodyH:0.5,cabinW:1.6,cabinL:1.8,cabinH:0.48,cabinY:0.98,cabinZ:-0.55,wheel:0.38},
+  'トラック':{w:1.9,l:5.0,bodyH:0.72,cabinW:1.78,cabinL:1.5,cabinH:0.78,cabinY:1.42,cabinZ:1.35,wheel:0.42},
+  'バン':{w:1.9,l:4.8,bodyH:0.85,cabinW:1.8,cabinL:3.9,cabinH:0.9,cabinY:1.68,cabinZ:-0.25,wheel:0.38}
+};
+function makeCarMesh(color,bodyType){
+  const d=CAR_BODY_DIMS[bodyType]||CAR_BODY_DIMS['セダン'];
   const g=new THREE.Group();
-  const bodyM=box(1.85,0.62,4.1,color,0,0.62,0,g);
-  const cabin=box(1.65,0.58,2.1,0x22303e,0,1.18,-0.15,g);
-  box(1.7,0.1,2.2,color,0,1.5,-0.15,g);
-  [[-0.82,1.35],[0.82,1.35],[-0.82,-1.35],[0.82,-1.35]].forEach(([x,z])=>{
-    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.37,0.37,0.26,14),mat(0x1c1f24));
-    w.rotation.z=Math.PI/2;w.position.set(x,0.37,z);w.castShadow=true;g.add(w);
+  const bodyM=box(d.w,d.bodyH,d.l,color,0,0.34+d.bodyH/2,0,g);
+  const cabin=box(d.cabinW,d.cabinH,d.cabinL,0x22303e,0,d.cabinY,d.cabinZ,g);
+  const roof=box(d.cabinW+0.04,0.09,d.cabinL+0.08,color,0,d.cabinY+d.cabinH/2+0.03,d.cabinZ,g);
+  const painted=[bodyM,roof];
+  if(bodyType==='トラック'){
+    // open cargo bed behind the cab
+    const bed=box(d.w-0.16,0.16,2.5,0x8a97a5,0,0.98,-1.05,g);
+    box(0.09,0.42,2.5,color,-(d.w/2-0.05),1.12,-1.05,g);
+    box(0.09,0.42,2.5,color,(d.w/2-0.05),1.12,-1.05,g);
+    box(d.w-0.1,0.42,0.09,color,0,1.12,-2.28,g);
+    painted.push(g.children[g.children.length-3],g.children[g.children.length-2],g.children[g.children.length-1]);
+  }
+  if(bodyType==='スポーツ'){
+    const spoiler=box(d.w*0.92,0.08,0.42,color,0,1.02,-d.l/2+0.18,g);
+    box(0.09,0.3,0.3,0x22242a,-d.w/2+0.25,0.85,-d.l/2+0.18,g);
+    box(0.09,0.3,0.3,0x22242a,d.w/2-0.25,0.85,-d.l/2+0.18,g);
+    painted.push(spoiler);
+  }
+  if(bodyType==='SUV'||bodyType==='ミニバン'||bodyType==='バン'){
+    box(d.w*0.7,0.07,0.5,0x333a45,0,d.cabinY+d.cabinH/2+0.12,d.cabinZ,g); // roof rails hint
+  }
+  const wz=d.l/2-0.78;
+  [[-(d.w/2-0.1),wz],[d.w/2-0.1,wz],[-(d.w/2-0.1),-wz],[d.w/2-0.1,-wz]].forEach(([x,z])=>{
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(d.wheel,d.wheel,0.26,14),mat(0x1c1f24));
+    w.rotation.z=Math.PI/2;w.position.set(x,d.wheel,z);w.castShadow=true;g.add(w);
+    const hub=new THREE.Mesh(new THREE.CylinderGeometry(d.wheel*0.45,d.wheel*0.45,0.28,10),mat(0xb9c4cc));
+    hub.rotation.z=Math.PI/2;hub.position.set(x,d.wheel,z);g.add(hub);
   });
   [-0.6,0.6].forEach(x=>{
     const hl=new THREE.Mesh(new THREE.SphereGeometry(0.13,8,8),
       new THREE.MeshBasicMaterial({color:0xfff2b0}));
-    hl.position.set(x,0.68,2.06);g.add(hl);
+    hl.position.set(x*(d.w/1.85),0.34+d.bodyH*0.55,d.l/2+0.02);g.add(hl);
     const tl=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.14,0.06),
       new THREE.MeshBasicMaterial({color:0xd64545}));
-    tl.position.set(x,0.72,-2.06);g.add(tl);
+    tl.position.set(x*(d.w/1.85),0.34+d.bodyH*0.62,-d.l/2-0.02);g.add(tl);
   });
   g.userData.bodyMat=bodyM.material;
+  g.userData.paintedMats=painted.map(m=>m.material);
+  g.userData.bodyType=bodyType||'セダン';
   scene.add(g);
   return g;
+}
+function setCarMeshColor(mesh,color){
+  if(!mesh)return;
+  (mesh.userData.paintedMats||[mesh.userData.bodyMat]).forEach(m=>{if(m)m.color.setHex(color);});
 }
 const traffic=[];
 (function makeTraffic(){
@@ -774,7 +842,7 @@ const traffic=[];
   ];
   for(let i=0;i<8;i++){
     const lane=lanes[i%lanes.length];
-    const mesh=makeCarMesh(pick([0xd64545,0x2e75b6,0xf2f2f2,0xf2b134,0x3aa655,0x8e5bb5,0x333a45]));
+    const mesh=makeCarMesh(pick([0xd64545,0x2e75b6,0xf2f2f2,0xf2b134,0x3aa655,0x8e5bb5,0x333a45]),pick(['軽','コンパクト','セダン','ミニバン','SUV','ワゴン','バン']));
     const along=rand(-48,48);
     traffic.push({mesh,lane,along,speed:rand(6,9.5)});
   }
@@ -1049,6 +1117,12 @@ const INTERIOR_DEFS={
    st('desk1','学習机',0.5,-1,'table',0xc9a06a,3.4,1.8),
    st('board','ホワイトボード',4.8,-5.2,'board',0xffffff,3.6,0.5),
    st('shelf','教材棚',7.2,2.5,'shelf',0xb08954,2.6,1)]},
+ gasstation:{W:18,D:13,floor:0xd8dde2,wall:0xfdf6e8,customers:0,stations:[
+   st('counter','受付カウンター',-5,-4.6,'counter',0xd64545,3.8,1.2),
+   st('pump1','給油機',2.5,-3.5,'machine',0xd64545,1.6,1.2),
+   st('pump2','給油機',5.5,-3.5,'machine',0xd64545,1.6,1.2),
+   st('shelf','カー用品棚',-6,1.5,'shelf',0x8a97a5,3,1),
+   st('board','価格ボード',0.5,-5.4,'board',0xfff6dd,3.4,0.6)]},
  carshop:{W:22,D:15,floor:0xd6dde3,wall:0xeef2f6,stations:[
    st('desk','受付デスク',-8,-5.4,'desk',0x54677a,3.2,1.5),
    st('catalog','カタログ棚',-4.2,-5.8,'shelf',0x8a97a5,2.6,0.9),
@@ -1280,8 +1354,8 @@ function buildInterior(place,idx,defOverride){
   });
   // display cars in car shop
   if(place.id==='carshop'){
-    [[2.5,0xd64545],[7.5,0x2e75b6]].forEach(([x,c])=>{
-      const car=makeCarMesh(c);car.position.set(ox+x,0,oz-2.5);car.rotation.y=0.25;
+    [[2.5,0xd64545,'スポーツ'],[7.5,0x2e75b6,'SUV']].forEach(([x,c,body])=>{
+      const car=makeCarMesh(c,body);car.position.set(ox+x,0,oz-2.5);car.rotation.y=0.25;
       addCollider(ox+x,oz-2.5,2.1,4.4,colliders);
     });
   }
@@ -1304,7 +1378,7 @@ function buildInterior(place,idx,defOverride){
       npcMeshes.push(npc);
     });
   }
-  if(['restaurant','cafe','konbini','super','realestate','furniture'].includes(place.id)){
+  if(['restaurant','cafe','konbini','super','realestate','furniture','gasstation'].includes(place.id)){
     const staff=makeAvatar(0xffffff,null,false);
     staff.userData.cap.visible=true;
     const anchor=stations.counter||stations.register;
@@ -1565,6 +1639,7 @@ function homePanel(){
   }else{
     items.push({label:'🏠 自宅へ行くと模様替え・料理ができる',sub:'街の西側の「自宅」へ',fn:closePanel});
   }
+  items.push({label:'🚗 ガレージ（車の乗り換え・売却）',sub:'所有 '+(S.garage?S.garage.length:0)+'/3台',fn:()=>garagePanel(atHome?'home':'shop')});
   items.push({label:'🔑 引っ越し・家を買う',sub:'不動産屋（街の西側）で相談できる',fn:()=>{
     if(G.scene==='realestate')realEstateMenu();
     else{closePanel();toast('🏠 不動産屋は街の西側にあるよ');}}});
@@ -1899,7 +1974,7 @@ function toast(msg,ms){
   toastTimer=setTimeout(()=>{t.style.opacity=0;
     setTimeout(()=>t.classList.add('hidden'),420);},ms||2600);
 }
-function showPanel(html){$('panelBody').innerHTML=html;$('panelOverlay').classList.remove('hidden');}
+function showPanel(html,wide){const b=$('panelBody');b.innerHTML=html;b.classList.toggle('wide',!!wide);$('panelOverlay').classList.remove('hidden');}
 function closePanel(){$('panelOverlay').classList.add('hidden');}
 $('panelOverlay').addEventListener('click',e=>{if(e.target.id==='panelOverlay')closePanel();});
 function menuPanel(title,desc,items){
@@ -2005,6 +2080,13 @@ function advanceTime(minutes,opts){
   updateHUD();saveGame();
 }
 function onNewDay(){
+  ensureCarData();
+  if(S.rental&&S.day>S.rental.untilDay){
+    const wasOnly=!activeOwnedCar();
+    S.rental=null;
+    if(wasOnly)spawnPlayerCar(false);
+    setTimeout(()=>toast('🔑 レンタカーの期限が終わって返却された'),900);
+  }
   const r=Math.random();
   G.weather=r<0.6?'sunny':r<0.85?'cloudy':'rain';
   const comfort=comfortScore();
@@ -2053,7 +2135,12 @@ const GOALS=[
  {id:'fish5',label:'鮮魚コーナーで5回働く',reward:15000,check:()=>S.stats.fishJobs>=5},
  {id:'jobs10',label:'仕事を10回終える',reward:10000,check:()=>S.stats.jobs>=10},
  {id:'delivery3',label:'配達を3件完了する',reward:8000,check:()=>S.stats.deliveries>=3},
- {id:'carBuy',label:'自分の車を買う',reward:20000,check:()=>S.carOwned},
+ {id:'carBuy',label:'自分の車を買う',reward:20000,check:()=>S.garage&&S.garage.length>=1},
+ {id:'keiCar',label:'軽自動車を所有する',reward:8000,check:()=>(S.garage||[]).some(c=>carSpecById(c.variantId).body==='軽')},
+ {id:'sportsCar',label:'スポーツカーを所有する',reward:50000,check:()=>(S.garage||[]).some(c=>carSpecById(c.variantId).body==='スポーツ')},
+ {id:'luxuryCar',label:'500万円以上の車を所有する',reward:100000,check:()=>(S.garage||[]).some(c=>carSpecById(c.variantId).price>=5000000)},
+ {id:'classicCar',label:'2000年以前の名車を所有する',reward:60000,check:()=>(S.garage||[]).some(c=>{const s=carSpecById(c.variantId);return s.classic&&s.year<=2000;})},
+ {id:'garage3',label:'車を3台所有する',reward:80000,check:()=>(S.garage||[]).length>=3},
  {id:'save100k',label:'貯金10万円',reward:10000,check:()=>S.money>=100000},
  {id:'save500k',label:'貯金50万円',reward:50000,check:()=>S.money>=500000},
  {id:'fishSkill',label:'釣りスキルLv5',reward:8000,check:()=>S.skills.fish>=5},
@@ -2080,6 +2167,240 @@ function checkGoals(){
   });
 }
 function skillLv(v){return Math.floor(v)+1;}
+
+/* ============================================================
+   Car catalog: ~500 variants generated from structured data
+   maker x model x model-year x grade (mainly Japanese cars)
+   ============================================================ */
+const CAR_GRADE_SETS={
+  toyota:[['X',1,1,1],['G',1.14,1.04,0.98],['Z',1.3,1.1,0.95]],
+  lexus:[['version L',1,1,1],['F SPORT',1.16,1.08,0.96],['Executive',1.34,1.12,0.94]],
+  honda:[['G',1,1,1],['RS',1.15,1.1,0.95],['e:HEV Z',1.3,1.14,1.12]],
+  nissan:[['X',1,1,1],['XV',1.14,1.05,0.98],['e-POWER',1.3,1.16,1.15]],
+  mazda:[['15S',1,1,1],['20S',1.16,1.12,0.94],['XD L Package',1.32,1.18,1.05]],
+  subaru:[['Touring',1,1,1],['Advance',1.15,1.05,0.97],['STI Sport',1.32,1.16,0.92]],
+  suzuki:[['G',1,1,1],['X',1.13,1.04,0.98],['HYBRID MZ',1.28,1.1,1.12]],
+  daihatsu:[['L',1,1,1],['X',1.13,1.04,0.98],['カスタムRS',1.29,1.12,0.94]],
+  mitsubishi:[['M',1,1,1],['G',1.15,1.06,0.97],['P',1.31,1.12,0.95]],
+  kei:[['L',1,1,1],['X',1.14,1.05,0.98],['カスタム',1.3,1.12,0.94]],
+  keiTurbo:[['L',1,1,1],['Xターボ',1.16,1.22,0.9],['カスタムRS',1.32,1.28,0.88]],
+  sport:[['ベース',1,1,1],['スポーツ',1.16,1.1,0.94],['サーキット仕様',1.36,1.2,0.88]],
+  truck:[['標準',1,1,1],['DX',1.14,1.04,0.97],['カスタム',1.3,1.1,0.94]],
+  import:[['ベース',1,1,1],['プレミアム',1.18,1.08,0.96],['スポーツライン',1.38,1.2,0.9]]
+};
+/* [maker, model, body, newPrice(万円), hp, fuel(km/L), seats, drive, years, gradeSet, classic?, ev?] */
+const CAR_MODELS=[
+ /* トヨタ */
+ ['トヨタ','カローラ','セダン',220,140,18,5,'FF',[1998,2024],'toyota'],
+ ['トヨタ','プリウス','コンパクト',280,140,30,5,'FF',[2003,2023],'toyota'],
+ ['トヨタ','ヤリス','コンパクト',180,120,24,5,'FF',[2020,2024],'toyota'],
+ ['トヨタ','アクア','コンパクト',210,116,32,5,'FF',[2012,2023],'toyota'],
+ ['トヨタ','ハリアー','SUV',380,200,16,5,'FF',[2003,2025],'toyota'],
+ ['トヨタ','ランドクルーザー','SUV',850,305,9,7,'4WD',[1998,2016,2022],'toyota',1],
+ ['トヨタ','スープラ','スポーツ',520,340,12,2,'FR',[1996,2019,2024],'sport',1],
+ ['トヨタ','GR86','スポーツ',320,235,12,4,'FR',[2022,2025],'sport'],
+ ['トヨタ','86','スポーツ',280,200,13,4,'FR',[2013,2018],'sport'],
+ ['トヨタ','アルファード','ミニバン',550,250,13,7,'FF',[2008,2023],'toyota'],
+ ['トヨタ','ノア','ミニバン',320,170,18,7,'FF',[2007,2022],'toyota'],
+ ['トヨタ','ハイエース','バン',320,160,12,6,'FR',[2005,2022],'truck'],
+ ['トヨタ','ハイラックス','トラック',420,204,11,5,'4WD',[2002,2023],'truck'],
+ ['トヨタ','クラウン','セダン',520,250,15,5,'FR',[1999,2023],'toyota'],
+ ['トヨタ','カムリ','セダン',420,218,20,5,'FF',[2006,2021],'toyota'],
+ ['トヨタ','RAV4','SUV',360,200,16,5,'4WD',[2005,2025],'toyota'],
+ /* レクサス */
+ ['レクサス','IS','セダン',520,245,13,5,'FR',[2008,2023],'lexus'],
+ ['レクサス','LS','セダン',1100,415,11,5,'FR',[2007,2021],'lexus'],
+ ['レクサス','RX','SUV',720,279,14,5,'4WD',[2012,2024],'lexus'],
+ ['レクサス','LX','SUV',1450,415,8,7,'4WD',[2010,2018,2023],'lexus',1],
+ ['レクサス','LC','スポーツ',1400,477,9,4,'FR',[2018,2024],'sport'],
+ /* ホンダ */
+ ['ホンダ','シビック','コンパクト',300,182,16,5,'FF',[1997,2023],'honda'],
+ ['ホンダ','フィット','コンパクト',190,122,26,5,'FF',[2004,2023],'honda'],
+ ['ホンダ','フリード','ミニバン',260,130,20,6,'FF',[2009,2024],'honda'],
+ ['ホンダ','ステップワゴン','ミニバン',340,170,16,7,'FF',[2005,2022],'honda'],
+ ['ホンダ','NSX','スポーツ',2400,507,10,2,'4WD',[1995,2017,2021],'sport',1],
+ ['ホンダ','N-BOX','軽',170,64,21,4,'FF',[2013,2024],'keiTurbo'],
+ ['ホンダ','ヴェゼル','SUV',280,131,22,5,'FF',[2014,2024],'honda'],
+ ['ホンダ','CR-V','SUV',380,190,15,5,'4WD',[2007,2020],'honda'],
+ ['ホンダ','アコード','セダン',420,207,19,5,'FF',[2003,2021],'honda'],
+ ['ホンダ','S660','軽',230,64,21,2,'MR',[2016,2020],'sport',1],
+ ['ホンダ','インテグラ','スポーツ',320,200,14,5,'FF',[1998,2004],'sport',1],
+ /* 日産 */
+ ['日産','GT-R','スポーツ',1400,570,8,4,'4WD',[2009,2016,2023],'sport',1],
+ ['日産','フェアレディZ','スポーツ',540,405,10,2,'FR',[2003,2010,2023],'sport',1],
+ ['日産','ノート','コンパクト',220,116,26,5,'FF',[2006,2022],'nissan'],
+ ['日産','セレナ','ミニバン',320,160,18,7,'FF',[2006,2024],'nissan'],
+ ['日産','エクストレイル','SUV',360,204,16,5,'4WD',[2003,2023],'nissan'],
+ ['日産','リーフ','コンパクト',400,150,7.5,5,'FF',[2011,2018,2023],'nissan',0,1],
+ ['日産','スカイライン','セダン',480,304,12,5,'FR',[1999,2016,2023],'nissan',1],
+ ['日産','デイズ','軽',150,64,20,4,'FF',[2014,2024],'keiTurbo'],
+ ['日産','キャラバン','バン',340,150,11,6,'FR',[2006,2022],'truck'],
+ ['日産','シルビア','スポーツ',260,250,11,4,'FR',[1996,2000],'sport',1],
+ /* マツダ */
+ ['マツダ','ロードスター','スポーツ',300,184,15,2,'FR',[1995,2016,2024],'sport',1],
+ ['マツダ','CX-5','SUV',320,190,15,5,'4WD',[2013,2024],'mazda'],
+ ['マツダ','MAZDA2','コンパクト',190,116,20,5,'FF',[2015,2024],'mazda'],
+ ['マツダ','MAZDA3','コンパクト',260,156,17,5,'FF',[2014,2024],'mazda'],
+ ['マツダ','CX-60','SUV',450,254,17,5,'4WD',[2023,2025],'mazda'],
+ ['マツダ','RX-7','スポーツ',380,280,8,4,'FR',[1995,2000],'sport',1],
+ ['マツダ','RX-8','スポーツ',320,235,9,4,'FR',[2004,2009],'sport',1],
+ ['マツダ','MAZDA6','セダン',340,190,15,5,'FF',[2013,2023],'mazda'],
+ /* スバル */
+ ['スバル','インプレッサ','コンパクト',240,154,16,5,'4WD',[1998,2023],'subaru'],
+ ['スバル','フォレスター','SUV',340,184,14,5,'4WD',[2003,2024],'subaru'],
+ ['スバル','レヴォーグ','ワゴン',360,177,14,5,'4WD',[2015,2024],'subaru'],
+ ['スバル','WRX','スポーツ',420,275,11,5,'4WD',[2015,2022],'sport'],
+ ['スバル','BRZ','スポーツ',320,235,12,4,'FR',[2013,2025],'sport'],
+ ['スバル','レガシィ','ワゴン',340,200,13,5,'4WD',[2000,2016],'subaru'],
+ ['スバル','クロストレック','SUV',300,145,15,5,'4WD',[2013,2023],'subaru'],
+ /* スズキ */
+ ['スズキ','ワゴンR','軽',150,64,22,4,'FF',[2000,2023],'keiTurbo'],
+ ['スズキ','スイフト','コンパクト',190,110,20,5,'FF',[2006,2024],'suzuki'],
+ ['スズキ','ジムニー','軽',180,64,15,4,'4WD',[1999,2019,2024],'keiTurbo',1],
+ ['スズキ','ハスラー','軽',170,64,22,4,'FF',[2015,2024],'keiTurbo'],
+ ['スズキ','アルト','軽',110,49,25,4,'FF',[2001,2023],'kei'],
+ ['スズキ','ソリオ','コンパクト',210,91,20,5,'FF',[2012,2023],'suzuki'],
+ ['スズキ','エブリイ','軽',150,64,16,4,'FR',[2007,2023],'keiTurbo'],
+ ['スズキ','スペーシア','軽',170,64,22,4,'FF',[2014,2024],'keiTurbo'],
+ /* ダイハツ */
+ ['ダイハツ','ムーヴ','軽',150,64,22,4,'FF',[2000,2022],'keiTurbo'],
+ ['ダイハツ','タント','軽',170,64,21,4,'FF',[2005,2024],'keiTurbo'],
+ ['ダイハツ','ミラ','軽',110,49,24,4,'FF',[2000,2015],'kei'],
+ ['ダイハツ','コペン','軽',210,64,19,2,'FF',[2003,2015,2021],'sport',1],
+ ['ダイハツ','ハイゼット','軽',130,53,16,2,'FR',[2005,2023],'kei'],
+ ['ダイハツ','ロッキー','SUV',220,98,19,5,'FF',[2020,2024],'daihatsu'],
+ /* 三菱 */
+ ['三菱','デリカD:5','ミニバン',420,170,12,7,'4WD',[2008,2022],'mitsubishi'],
+ ['三菱','アウトランダー','SUV',420,236,16,7,'4WD',[2006,2022],'mitsubishi'],
+ ['三菱','パジェロ','SUV',480,190,10,7,'4WD',[1998,2008,2016],'mitsubishi',1],
+ ['三菱','ランサーエボリューション','スポーツ',420,280,9,5,'4WD',[1999,2005,2012],'sport',1],
+ ['三菱','eKワゴン','軽',140,64,21,4,'FF',[2003,2023],'keiTurbo'],
+ ['三菱','トライトン','トラック',480,204,11,5,'4WD',[2008,2024],'truck'],
+ /* いすゞ */
+ ['いすゞ','D-MAX','トラック',450,190,12,5,'4WD',[2015,2023],'truck'],
+ ['いすゞ','エルフ','トラック',420,150,10,3,'FR',[2005,2022],'truck'],
+ /* 輸入車（少数） */
+ ['フォルクスワーゲン','ゴルフ','コンパクト',360,150,16,5,'FF',[2005,2022],'import'],
+ ['BMW','3シリーズ','セダン',620,258,14,5,'FR',[2006,2022],'import'],
+ ['メルセデス・ベンツ','Cクラス','セダン',680,204,15,5,'FR',[2006,2023],'import'],
+ ['テスラ','モデル3','セダン',550,283,6.5,5,'RWD',[2020,2024],'import',0,1],
+ ['ポルシェ','911','スポーツ',1800,450,9,4,'RR',[2002,2013,2023],'sport',1]
+];
+const CAR_BODY_ICON={'軽':'🚙','コンパクト':'🚗','セダン':'🚘','ワゴン':'🚙','ミニバン':'🚐','SUV':'🚙','スポーツ':'🏎️','トラック':'🛻','バン':'🚐'};
+function carTankCapacity(body){
+  return {'軽':30,'コンパクト':40,'セダン':50,'ワゴン':50,'ミニバン':55,'SUV':55,'スポーツ':50,'トラック':70,'バン':65}[body]||45;
+}
+function buildCarCatalog(){
+  const list=[];
+  CAR_MODELS.forEach((m,mi)=>{
+    const [maker,model,body,priceMan,hp,fuel,seats,drive,years,gradeSet,classic,ev]=m;
+    const grades=CAR_GRADE_SETS[gradeSet]||CAR_GRADE_SETS.sport;
+    years.forEach(year=>{
+      grades.forEach((g,gi)=>{
+        const age=Math.max(0,2026-year);
+        let dep=Math.exp(-age*(classic?0.038:0.088));
+        if(classic&&age>=24)dep=Math.max(dep,0.55+(age-24)*0.012); // 名車は値上がり
+        dep=clamp(dep,body==='軽'?0.17:0.13,1.35);
+        let price=priceMan*10000*g[1]*dep;
+        price=Math.max(body==='軽'?280000:320000,Math.round(price/10000)*10000);
+        const power=Math.round(hp*g[2]*(1-Math.min(0.16,age*0.004)));
+        const weight={'軽':0.85,'コンパクト':1.1,'セダン':1.45,'ワゴン':1.5,'ミニバン':1.75,'SUV':1.7,'スポーツ':1.35,'トラック':1.95,'バン':1.8}[body]||1.3;
+        const pwr=power/weight;
+        const topSpeed=Math.round(clamp(105+pwr*0.42-(body==='軽'?18:0),125,320));
+        const accel100=Math.round(clamp(19.5-pwr*0.045,2.7,17)*10)/10;
+        const handling=Math.round(clamp(
+          ({'軽':52,'コンパクト':62,'セダン':60,'ワゴン':60,'ミニバン':48,'SUV':54,'スポーツ':86,'トラック':42,'バン':44}[body]||58)
+          +(gi*4)-Math.min(10,age*0.25)+(drive==='4WD'?4:0),25,98));
+        const fuelEco=Math.round(fuel*g[3]*(1-Math.min(0.18,age*0.005))*10)/10;
+        list.push({
+          id:'c'+mi+'-'+year+'-'+gi,maker,model,body,year,grade:g[0],
+          name:maker+' '+model,price,power,topSpeed,accel100,handling,
+          fuelEco,seats,drive,ev:!!ev,classic:!!classic,
+          tank:carTankCapacity(body)
+        });
+      });
+    });
+  });
+  return list;
+}
+const CAR_CATALOG=buildCarCatalog();
+const CAR_BY_ID={};CAR_CATALOG.forEach(c=>CAR_BY_ID[c.id]=c);
+const GENERIC_CAR={id:'legacy',maker:'マイカー',model:'旧モデル',body:'セダン',year:2012,grade:'G',
+  name:'マイカー（旧モデル）',price:300000,power:120,topSpeed:170,accel100:10.5,handling:58,
+  fuelEco:15,seats:5,drive:'FF',ev:false,classic:false,tank:50};
+const VAN_SPEC={id:'van',maker:'配達',model:'バン',body:'バン',year:2020,grade:'標準',
+  name:'配達バン',price:2500000,power:150,topSpeed:150,accel100:12,handling:46,
+  fuelEco:11,seats:3,drive:'FR',ev:false,classic:false,tank:65};
+function carSpecById(id){
+  if(id==='van')return VAN_SPEC;
+  return CAR_BY_ID[id]||GENERIC_CAR;
+}
+function carDisplayName(spec){return spec.year+'年 '+spec.maker+' '+spec.model+' '+spec.grade;}
+function carSpecLine(spec){
+  return spec.body+' ／ '+spec.power+'PS ／ 最高'+spec.topSpeed+'km/h ／ 0-100 '+spec.accel100+'秒 ／ '+
+    (spec.ev?'電費 '+spec.fuelEco+'km/kWh':'燃費 '+spec.fuelEco+'km/L')+' ／ '+spec.seats+'人乗り ／ '+spec.drive;
+}
+/* ---------- ownership (garage up to 3 + rental) ---------- */
+let carUidSeq=1;
+function newCarUid(){return 'car'+(Date.now().toString(36))+(carUidSeq++);}
+function ensureCarData(){
+  if(!Array.isArray(S.garage))S.garage=[];
+  S.garage=S.garage.filter(c=>c&&typeof c.variantId==='string').slice(0,3);
+  S.garage.forEach(c=>{
+    if(!c.uid)c.uid=newCarUid();
+    if(typeof c.color!=='number')c.color=0x2e75b6;
+    const spec=carSpecById(c.variantId);
+    if(typeof c.fuel!=='number')c.fuel=spec.tank*0.7;
+    c.fuel=clamp(c.fuel,0,spec.tank);
+    if(typeof c.condition!=='number')c.condition=88;
+    c.condition=clamp(c.condition,5,100);
+    if(typeof c.pricePaid!=='number')c.pricePaid=spec.price;
+  });
+  if(S.carOwned&&S.garage.length===0){
+    // migrate the old ¥300,000 generic car
+    S.garage.push({uid:newCarUid(),variantId:'legacy',
+      color:typeof S.carColor==='number'?S.carColor:0x2e75b6,
+      fuel:35,condition:82,pricePaid:300000,boughtDay:S.day||1});
+  }
+  if(!S.garage.some(c=>c.uid===S.activeCarUid))
+    S.activeCarUid=S.garage.length?S.garage[0].uid:null;
+  S.carOwned=S.garage.length>0;
+  const active=activeOwnedCar();
+  if(active)S.carColor=active.color;
+  if(S.rental&&typeof S.rental==='object'){
+    if(typeof S.rental.variantId!=='string')S.rental.variantId='legacy';
+    if(typeof S.rental.color!=='number')S.rental.color=0x7a8a99;
+    const spec=carSpecById(S.rental.variantId);
+    if(typeof S.rental.fuel!=='number')S.rental.fuel=spec.tank;
+    S.rental.fuel=clamp(S.rental.fuel,0,spec.tank);
+    if(typeof S.rental.condition!=='number')S.rental.condition=95;
+    if(typeof S.rental.untilDay==='number')S.rentCarUntilDay=S.rental.untilDay;
+  }else if(S.day<=S.rentCarUntilDay){
+    S.rental={variantId:'legacy',color:0x7a8a99,fuel:40,condition:95,untilDay:S.rentCarUntilDay};
+  }else S.rental=null;
+  if(!S.stats)S.stats={};
+  if(typeof S.stats.carsBought!=='number')S.stats.carsBought=S.garage.length;
+  if(typeof S.stats.refuels!=='number')S.stats.refuels=0;
+}
+function activeOwnedCar(){
+  return (S.garage||[]).find(c=>c.uid===S.activeCarUid)||(S.garage||[])[0]||null;
+}
+function rentalActive(){return !!(S.rental&&S.day<=S.rental.untilDay);}
+/* the car the player would drive now: owned active car wins, else rental */
+function currentCarRecord(){
+  const owned=activeOwnedCar();
+  if(owned)return{record:owned,spec:carSpecById(owned.variantId),rental:false};
+  if(rentalActive())return{record:S.rental,spec:carSpecById(S.rental.variantId),rental:true};
+  return null;
+}
+function carSellPrice(record){
+  const spec=carSpecById(record.variantId);
+  return Math.max(50000,Math.round(spec.price*0.78*(0.55+0.45*(record.condition/100))/10000)*10000);
+}
+function carServicePrice(record){
+  const spec=carSpecById(record.variantId);
+  return Math.round(clamp(spec.price*0.012,12000,90000)*(1.25-record.condition/200)/1000)*1000;
+}
 
 /* ---------- place menus & station actions ---------- */
 const FOODS={
@@ -2122,6 +2443,8 @@ function onEnterPlace(place){
     ]);
   }else if(place.id==='carshop'){
     carShopMenu();
+  }else if(place.id==='gasstation'){
+    gasStationMenu();
   }else if(place.id==='realestate'){
     realEstateMenu();
   }else if(place.id==='furniture'){
@@ -2131,18 +2454,216 @@ function onEnterPlace(place){
       '（メニューの「住まい」から模様替え・料理）',3600),350);
   }
 }
+/* ---------- car shop: catalog / garage / rental / fuel / service ---------- */
+const carShopState={maker:'',body:'',price:'',year:'',search:'',sort:'priceAsc',limit:30};
+const CAR_PRICE_RANGES=[
+  ['', '価格：すべて'],['0-1000000','〜100万円'],['1000000-2000000','100〜200万円'],
+  ['2000000-3500000','200〜350万円'],['3500000-6000000','350〜600万円'],['6000000-999999999','600万円〜']];
+function escHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function filterCars(state){
+  const st=state||carShopState;
+  let list=CAR_CATALOG.filter(c=>{
+    if(st.maker&&c.maker!==st.maker)return false;
+    if(st.body&&c.body!==st.body)return false;
+    if(st.year){
+      const y=+st.year;
+      if(y===1990){if(c.year>=2000)return false;}
+      else if(y===2020){if(c.year<2020)return false;}
+      else if(c.year<y||c.year>=y+10)return false;
+    }
+    if(st.price){
+      const [lo,hi]=st.price.split('-').map(Number);
+      if(c.price<lo||c.price>=hi)return false;
+    }
+    if(st.search){
+      const q=st.search.trim().toLowerCase();
+      const hay=(c.maker+' '+c.model+' '+c.grade+' '+c.year).toLowerCase();
+      if(!hay.includes(q))return false;
+    }
+    return true;
+  });
+  const sorters={
+    priceAsc:(a,b)=>a.price-b.price,priceDesc:(a,b)=>b.price-a.price,
+    yearDesc:(a,b)=>b.year-a.year||a.price-b.price,yearAsc:(a,b)=>a.year-b.year||a.price-b.price,
+    powerDesc:(a,b)=>b.power-a.power,speedDesc:(a,b)=>b.topSpeed-a.topSpeed,
+    fuelDesc:(a,b)=>b.fuelEco-a.fuelEco
+  };
+  list.sort(sorters[st.sort]||sorters.priceAsc);
+  return list;
+}
 function carShopMenu(){
+  ensureCarData();
+  const st=carShopState;
+  const makers=[...new Set(CAR_CATALOG.map(c=>c.maker))];
+  const bodies=[...new Set(CAR_CATALOG.map(c=>c.body))];
+  const opt=(v,label,sel)=>'<option value="'+escHtml(v)+'"'+(sel===v?' selected':'')+'>'+escHtml(label)+'</option>';
+  const cur=currentCarRecord();
+  let html='<h2>🚗 カーショップ</h2>'+
+    '<p>所持金 '+yen(S.money)+' ／ ガレージ '+S.garage.length+'/3台'+
+    (cur?'<br>今の車：'+escHtml(carDisplayName(cur.spec))+(cur.rental?'（レンタカー）':''):'')+
+    '<br>国産車中心に全'+CAR_CATALOG.length+'種。年式・グレードで選べます。</p>'+
+    '<div class="carTopBtns">'+
+      '<button class="carMiniBtn" id="csGarage">🅿️ ガレージ</button>'+
+      '<button class="carMiniBtn" id="csRental">🔑 レンタカー</button>'+
+      '<button class="carMiniBtn" id="csFuel">⛽ 給油・整備</button>'+
+    '</div>'+
+    '<input type="text" id="carSearch" placeholder="🔍 車名で検索（例：プリウス、GT-R）" value="'+escHtml(st.search)+'">'+
+    '<div class="carFilters">'+
+      '<select id="csMaker">'+opt('','メーカー：すべて',st.maker)+makers.map(m=>opt(m,m,st.maker)).join('')+'</select>'+
+      '<select id="csBody">'+opt('','ボディ：すべて',st.body)+bodies.map(b=>opt(b,b,st.body)).join('')+'</select>'+
+      '<select id="csPrice">'+CAR_PRICE_RANGES.map(([v,l])=>opt(v,l,st.price)).join('')+'</select>'+
+      '<select id="csYear">'+[['','年式：すべて'],['1990','1990年代'],['2000','2000年代'],['2010','2010年代'],['2020','2020年〜']]
+        .map(([v,l])=>opt(v,l,st.year)).join('')+'</select>'+
+      '<select id="csSort">'+[['priceAsc','価格が安い順'],['priceDesc','価格が高い順'],['yearDesc','年式が新しい順'],
+        ['yearAsc','年式が古い順'],['powerDesc','パワー順'],['speedDesc','最高速順'],['fuelDesc','燃費順']]
+        .map(([v,l])=>opt(v,l,st.sort)).join('')+'</select>'+
+    '</div>'+
+    '<div id="carResults"></div>'+
+    '<button class="grayBtn" id="panelClose">閉じる</button>';
+  showPanel(html,true);
+  $('panelClose').onclick=closePanel;
+  $('csGarage').onclick=()=>garagePanel('shop');
+  $('csRental').onclick=carRentalMenu;
+  $('csFuel').onclick=()=>fuelServicePanel('shop');
+  const rerender=()=>{st.limit=30;renderCarResults();};
+  $('carSearch').addEventListener('input',e=>{st.search=e.target.value;rerender();});
+  $('csMaker').onchange=e=>{st.maker=e.target.value;rerender();};
+  $('csBody').onchange=e=>{st.body=e.target.value;rerender();};
+  $('csPrice').onchange=e=>{st.price=e.target.value;rerender();};
+  $('csYear').onchange=e=>{st.year=e.target.value;rerender();};
+  $('csSort').onchange=e=>{st.sort=e.target.value;rerender();};
+  renderCarResults();
+}
+function renderCarResults(){
+  const wrap=$('carResults');if(!wrap)return;
+  const list=filterCars();
+  const shown=list.slice(0,carShopState.limit);
+  let html='<p class="carCount">'+list.length+'種が見つかりました'+
+    (list.length>shown.length?'（'+shown.length+'種を表示中）':'')+'</p>';
+  if(!list.length)html+='<p>条件に合う車がないよ。検索や絞り込みを変えてみて。</p>';
+  html+=shown.map(c=>
+    '<button class="carRow" data-car="'+c.id+'">'+
+      '<span class="carRowMain">'+(CAR_BODY_ICON[c.body]||'🚗')+' '+escHtml(carDisplayName(c))+
+      (c.classic?' <span class="carTag">名車</span>':'')+(c.ev?' <span class="carTag ev">EV</span>':'')+'</span>'+
+      '<span class="carRowPrice">'+yen(c.price)+'</span>'+
+      '<small>'+escHtml(carSpecLine(c))+'</small>'+
+    '</button>').join('');
+  if(list.length>shown.length)
+    html+='<button class="grayBtn" id="carMore">もっと見る（あと'+(list.length-shown.length)+'種）</button>';
+  wrap.innerHTML=html;
+  wrap.querySelectorAll('[data-car]').forEach(b=>{
+    b.onclick=()=>carDetailPanel(b.getAttribute('data-car'));
+  });
+  const more=$('carMore');
+  if(more)more.onclick=()=>{carShopState.limit+=30;renderCarResults();};
+}
+function carDetailPanel(variantId,selectedColor){
+  ensureCarData();
+  const spec=carSpecById(variantId);
+  const color=selectedColor==null?0x2e75b6:selectedColor;
+  const garageFull=S.garage.length>=3;
+  const afford=S.money>=spec.price;
+  let html='<h2>'+(CAR_BODY_ICON[spec.body]||'🚗')+' '+escHtml(carDisplayName(spec))+'</h2>'+
+    '<div class="homeStats">'+
+    '<div>価格<b>'+yen(spec.price)+'</b></div>'+
+    '<div>ボディ<b>'+spec.body+' ／ '+spec.seats+'人乗り</b></div>'+
+    '<div>パワー<b>'+spec.power+'PS</b></div>'+
+    '<div>最高速度<b>'+spec.topSpeed+'km/h</b></div>'+
+    '<div>0-100km/h<b>'+spec.accel100+'秒</b></div>'+
+    '<div>ハンドリング<b>'+spec.handling+' / 100</b></div>'+
+    '<div>'+(spec.ev?'電費':'燃費')+'<b>'+spec.fuelEco+(spec.ev?'km/kWh':'km/L')+'</b></div>'+
+    '<div>駆動／タンク<b>'+spec.drive+' ／ '+spec.tank+'L</b></div></div>'+
+    '<label class="f">色を選んで</label><div class="swatches" id="carSw"></div>'+
+    '<p>所持金 '+yen(S.money)+' ／ ガレージ '+S.garage.length+'/3台'+
+    (garageFull?'<br>⚠️ ガレージが満車です。売ってから買ってね。':'')+
+    (!afford?'<br>⚠️ お金が足りません。':'')+'</p>'+
+    '<button class="primaryBtn" id="carBuyBtn"'+((garageFull||!afford)?' disabled style="opacity:.45"':'')+'>🚗 この車を買う（'+yen(spec.price)+'）</button>'+
+    '<button class="grayBtn" id="carBack">↩ 一覧に戻る</button>';
+  showPanel(html,true);
+  const wrap=$('carSw');
+  CLOTH_COLORS.forEach(c=>{
+    const d=document.createElement('div');
+    d.className='sw'+(c===color?' sel':'');
+    d.style.background='#'+c.toString(16).padStart(6,'0');
+    d.onclick=()=>carDetailPanel(variantId,c);
+    wrap.appendChild(d);
+  });
+  $('carBack').onclick=carShopMenu;
+  $('carBuyBtn').onclick=()=>buyCar(variantId,color);
+}
+function buyCar(variantId,color){
+  ensureCarData();
+  const spec=carSpecById(variantId);
+  if(S.garage.length>=3){toast('ガレージは3台までだよ');sfx.bad();return;}
+  if(!spend(spec.price))return;
+  const record={uid:newCarUid(),variantId,color,fuel:spec.tank,condition:100,
+    pricePaid:spec.price,boughtDay:S.day};
+  S.garage.push(record);
+  S.activeCarUid=record.uid;
+  S.carOwned=true;S.carColor=color;
+  S.stats.carsBought=(S.stats.carsBought||0)+1;
+  closePanel();
+  spawnPlayerCar('shop');
+  toast('🎉 '+carDisplayName(spec)+'を買った！店の前に停めてあるよ',4200);
+  sfx.good();checkGoals();saveGame();updateHUD();
+}
+function garagePanel(from){
+  ensureCarData();
   const items=[];
-  if(!S.carOwned)items.push({label:'🚗 車を買う',price:300000,sub:'自分の車。街のどこでも乗れる',
-    fn:()=>chooseCarColor(c=>{if(spend(300000)){S.carOwned=true;S.carColor=c;spawnPlayerCar(true);
-      toast('🎉 車を買った！店の前に停めてあるよ');sfx.good();checkGoals();saveGame();}})});
-  else items.push({label:'🎨 車の色を変える',price:20000,
-    fn:()=>chooseCarColor(c=>{if(spend(20000)){S.carColor=c;spawnPlayerCar(true);toast('色を変えた！');saveGame();}})});
-  items.push({label:'🔑 レンタカー（3日間）',price:9000,sub:'3日間乗り放題',
-    fn:()=>{closePanel();if(spend(9000)){S.rentCarUntilDay=S.day+3;spawnPlayerCar(true);
-      toast('レンタカーを借りた！店の前にあるよ');saveGame();}}});
-  items.push({label:'🚶 店内を見て回る',fn:closePanel});
-  menuPanel('カーショップ','所持金 '+yen(S.money)+(S.carOwned?' ／ 車を所有中':''),items);
+  if(!S.garage.length)items.push({label:'まだ車を持っていない',sub:'カーショップで買ってみよう',fn:carShopMenu});
+  S.garage.forEach(rec=>{
+    const spec=carSpecById(rec.variantId);
+    const active=rec.uid===S.activeCarUid;
+    items.push({
+      label:(CAR_BODY_ICON[spec.body]||'🚗')+' '+carDisplayName(spec)+(active?'（使用中）':''),
+      sub:'燃料 '+Math.round(rec.fuel)+'/'+spec.tank+'L ／ 状態 '+Math.round(rec.condition)+'% ／ 売却 '+yen(carSellPrice(rec)),
+      fn:()=>garageCarMenu(rec.uid,from)
+    });
+  });
+  if(rentalActive()){
+    const spec=carSpecById(S.rental.variantId);
+    items.push({label:'🔑 レンタカー：'+carDisplayName(spec),
+      sub:S.rental.untilDay+'日目まで ／ 燃料 '+Math.round(S.rental.fuel)+'/'+spec.tank+'L',fn:closePanel});
+  }
+  items.push({label:'🚗 車を買う（全'+CAR_CATALOG.length+'種）',fn:carShopMenu});
+  items.push({label:'⛽ 給油・整備',fn:()=>fuelServicePanel(from)});
+  menuPanel('🅿️ ガレージ（'+S.garage.length+'/3台）',
+    '使う車を切り替えたり、売ったりできます。切り替えると'+(from==='home'?'自宅の前':'店の前')+'に停まります。',items);
+}
+function garageCarMenu(uid,from){
+  const rec=S.garage.find(c=>c.uid===uid);if(!rec){garagePanel(from);return;}
+  const spec=carSpecById(rec.variantId);
+  const active=rec.uid===S.activeCarUid;
+  menuPanel((CAR_BODY_ICON[spec.body]||'🚗')+' '+carDisplayName(spec),
+    escHtml(carSpecLine(spec))+'<br>燃料 '+Math.round(rec.fuel)+'/'+spec.tank+'L ／ 状態 '+Math.round(rec.condition)+'%',[
+    {label:active?'✅ 今使っている車':'🚗 この車を使う',disabled:active,fn:()=>{
+      if(G.inCar){toast('運転中は乗り換えられないよ。降りてからね');return;}
+      S.activeCarUid=uid;S.carColor=rec.color;closePanel();
+      spawnPlayerCar(from==='home'?'home':'shop');
+      toast('🚗 '+carDisplayName(spec)+'に乗り換えた');
+      saveGame();updateHUD();
+    }},
+    {label:'🎨 色を変える',price:20000,fn:()=>chooseCarColor(c=>{
+      if(spend(20000)){rec.color=c;if(active){S.carColor=c;spawnPlayerCar(false);}
+        toast('色を変えた！');saveGame();garageCarMenu(uid,from);}})},
+    {label:'⛽ 給油・整備',fn:()=>fuelServicePanel(from)},
+    {label:'💰 売る',sub:'売却価格 '+yen(carSellPrice(rec)),fn:()=>{
+      if(G.inCar){toast('運転中は売れないよ。降りてからね');return;}
+      confirmPanel('車を売る',carDisplayName(spec)+'を '+yen(carSellPrice(rec))+' で売りますか？','売る',()=>{
+        const i=S.garage.findIndex(c=>c.uid===uid);
+        if(i<0)return;
+        const price=carSellPrice(rec);
+        S.garage.splice(i,1);
+        if(S.activeCarUid===uid)S.activeCarUid=S.garage.length?S.garage[0].uid:null;
+        S.carOwned=S.garage.length>0;
+        S.money+=price;
+        spawnPlayerCar(from==='home'?'home':'shop');
+        toast('💰 '+yen(price)+'で売れた');
+        sfx.coin();saveGame();updateHUD();garagePanel(from);
+      });
+    }},
+    {label:'↩ ガレージに戻る',fn:()=>garagePanel(from)}
+  ]);
 }
 function chooseCarColor(cb){
   showPanel('<h2>色を選んで</h2><div class="swatches" id="carSw"></div>'+
@@ -2155,6 +2676,89 @@ function chooseCarColor(cb){
     wrap.appendChild(d);
   });
   $('panelClose').onclick=closePanel;
+}
+function carRentalMenu(){
+  ensureCarData();
+  // a rotating small rental fleet: cheap, family, sports
+  const fleet=[
+    CAR_CATALOG.find(c=>c.model==='フィット'&&c.year>=2017),
+    CAR_CATALOG.find(c=>c.model==='セレナ'&&c.year>=2020),
+    CAR_CATALOG.find(c=>c.model==='GR86'),
+    CAR_CATALOG.find(c=>c.model==='ハスラー'&&c.year>=2021)
+  ].filter(Boolean);
+  const items=fleet.map(spec=>{
+    const fee=Math.max(6000,Math.round(spec.price*0.008/1000)*1000);
+    return{label:'🔑 '+carDisplayName(spec),price:fee,
+      sub:'3日間 ／ '+carSpecLine(spec),
+      fn:()=>{closePanel();if(spend(fee)){
+        S.rental={variantId:spec.id,color:0x7a8a99,fuel:spec.tank,condition:96,untilDay:S.day+3};
+        S.rentCarUntilDay=S.day+3;
+        if(!activeOwnedCar())spawnPlayerCar('shop');
+        toast('🔑 '+carDisplayName(spec)+'を借りた！'+(activeOwnedCar()?'（自分の車が優先で停まってるよ）':'店の前にあるよ'),4200);
+        saveGame();updateHUD();
+      }}};
+  });
+  items.push({label:'↩ カーショップに戻る',fn:carShopMenu});
+  menuPanel('🔑 レンタカー（3日間）','所持金 '+yen(S.money)+
+    (rentalActive()?'<br>今のレンタカーは'+S.rental.untilDay+'日目まで':'')+
+    '<br>自分の車を持っている間は、そちらが停まります。',items);
+}
+const FUEL_PRICE=175; // ¥/L
+function fuelServicePanel(from){
+  ensureCarData();
+  const cur=currentCarRecord();
+  if(!cur){
+    menuPanel('⛽ 給油・整備','今乗れる車がないよ。車を買うか借りてね。',[
+      {label:'🚗 車を買う',fn:carShopMenu},{label:'閉じる',fn:closePanel}]);
+    return;
+  }
+  const {record,spec,rental}=cur;
+  const missing=Math.max(0,spec.tank-record.fuel);
+  const fullCost=Math.ceil(missing*FUEL_PRICE);
+  const items=[];
+  items.push({label:(spec.ev?'🔌 充電する（満充電）':'⛽ 満タンにする'),
+    price:fullCost,sub:'燃料 '+Math.round(record.fuel)+'/'+spec.tank+'L ／ ¥'+FUEL_PRICE+'/L',
+    disabled:missing<0.5,
+    fn:()=>{
+      if(fullCost>0&&!spend(fullCost))return;
+      record.fuel=spec.tank;S.stats.refuels=(S.stats.refuels||0)+1;
+      toast('⛽ 満タンになった！（'+yen(fullCost)+'）');sfx.coin();
+      saveGame();updateHUD();fuelServicePanel(from);
+    }});
+  items.push({label:'⛽ 10Lだけ入れる',price:Math.min(10,missing)*FUEL_PRICE,
+    disabled:missing<0.5,
+    fn:()=>{
+      const litres=Math.min(10,missing),cost=Math.ceil(litres*FUEL_PRICE);
+      if(!spend(cost))return;
+      record.fuel+=litres;S.stats.refuels=(S.stats.refuels||0)+1;
+      toast('⛽ '+litres.toFixed(0)+'L入れた');sfx.coin();
+      saveGame();updateHUD();fuelServicePanel(from);
+    }});
+  if(!rental){
+    items.push({label:'🔧 整備・車検を受ける',price:carServicePrice(record),
+      sub:'状態 '+Math.round(record.condition)+'% → 100%（走りも回復）',
+      disabled:record.condition>=99,
+      fn:()=>{
+        if(!spend(carServicePrice(record)))return;
+        record.condition=100;
+        progressAction('🔧 整備中…',1.8,()=>{
+          toast('🔧 整備完了！状態100%');sfx.good();saveGame();fuelServicePanel(from);
+        });
+      }});
+  }
+  items.push({label:'🅿️ ガレージ',fn:()=>garagePanel(from)});
+  items.push({label:'閉じる',fn:closePanel});
+  menuPanel('⛽ 給油・整備',escHtml(carDisplayName(spec))+(rental?'（レンタカー）':'')+
+    '<br>燃料 '+Math.round(record.fuel)+'/'+spec.tank+'L ／ 状態 '+Math.round(record.condition)+
+    '% ／ 所持金 '+yen(S.money),items);
+}
+function gasStationMenu(){
+  menuPanel('⛽ ガソリンスタンド','給油と整備ができます。車に乗ったまま近づいても給油できます。',[
+    {label:'⛽ 給油・整備',fn:()=>fuelServicePanel('gas')},
+    {label:'🅿️ ガレージ',fn:()=>garagePanel('gas')},
+    {label:'🚗 カーショップへ（車を買う）',sub:'街の東側',fn:()=>{closePanel();toast('🚗 カーショップは街の東側にあるよ');}},
+    {label:'🚶 店内を見て回る',fn:closePanel}
+  ]);
 }
 /* station actions when NOT on shift: returns {label,fn} or null */
 function stationAction(placeId,stationId){
@@ -2199,7 +2803,12 @@ function stationAction(placeId,stationId){
             kiosk:{label:'売店で買う',fn:()=>foodMenu('station')},
             bench:{label:'ベンチで休む',fn:()=>progressAction('休憩中…',1.8,()=>{
               S.energy=clamp(S.energy+9,0,100);advanceTime(25);toast('🚉 電車を眺めて休んだ');})}},
-   carshop:{desk:{label:'受付で相談する',fn:carShopMenu}},
+   carshop:{desk:{label:'受付で相談する',fn:carShopMenu},
+            catalog:{label:'車のカタログを見る（全546種）',fn:carShopMenu}},
+   gasstation:{counter:{label:'給油・整備を頼む',fn:()=>fuelServicePanel('gas')},
+               pump1:{label:'給油する',fn:()=>fuelServicePanel('gas')},
+               pump2:{label:'給油する',fn:()=>fuelServicePanel('gas')},
+               board:{label:'価格を見る',fn:()=>toast('⛽ レギュラー ¥'+FUEL_PRICE+'/L')}},
    restaurant:{register:{label:'注文する',fn:()=>foodMenu('restaurant')}},
    cafe:{register:{label:'注文する',fn:()=>foodMenu('cafe')}},
    konbini:{register:{label:'買い物する',fn:()=>foodMenu('konbini')}},
@@ -2637,7 +3246,7 @@ function tryJobInteract(stationId){
 let vanMesh=null;
 function ensureVan(){
   if(!vanMesh){
-    vanMesh=makeCarMesh(0xf5f5f5);
+    vanMesh=makeCarMesh(0xf5f5f5,'バン');
     const sign=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.6,0.08),
       new THREE.MeshLambertMaterial({map:signTexture('配達便','#2c7a38')}));
     sign.position.set(0,1.0,-2.1);sign.rotation.y=Math.PI;vanMesh.add(sign);
@@ -2688,29 +3297,62 @@ function tryDeliver(){
 }
 
 /* ---------- player car ---------- */
-let playerCarMesh=null;
-function hasCar(){return S.carOwned||S.day<=S.rentCarUntilDay;}
-function spawnPlayerCar(atShop){
-  if(!hasCar()){if(playerCarMesh)playerCarMesh.visible=false;return;}
-  if(!playerCarMesh)playerCarMesh=makeCarMesh(S.carColor);
+let playerCarMesh=null,playerCarKey='';
+function hasCar(){ensureCarData();return !!currentCarRecord();}
+function spawnPlayerCar(at){
+  ensureCarData();
+  const cur=currentCarRecord();
+  if(!cur){if(playerCarMesh)playerCarMesh.visible=false;updateCarHud();return;}
+  const key=cur.spec.id+'|'+cur.spec.body;
+  const parked=playerCarMesh&&playerCarMesh.userData.parked;
+  if(!playerCarMesh||playerCarKey!==key){
+    if(playerCarMesh)scene.remove(playerCarMesh);
+    playerCarMesh=makeCarMesh(cur.record.color,cur.spec.body);
+    playerCarKey=key;
+    if(parked)playerCarMesh.userData.parked=parked;
+  }
   playerCarMesh.visible=true;
-  playerCarMesh.userData.bodyMat.color.setHex(S.carOwned?S.carColor:0x7a8a99);
-  if(atShop||!playerCarMesh.userData.parked){
+  setCarMeshColor(playerCarMesh,cur.record.color);
+  if(at==='shop'||at===true||!playerCarMesh.userData.parked){
     const p=placeById.carshop,dp=doorPos(p);
     playerCarMesh.position.set(dp.x-3.4,0,dp.z+3);
     playerCarMesh.rotation.y=Math.PI/2;
     playerCarMesh.userData.parked={x:dp.x-3.4,z:dp.z+3,ry:Math.PI/2};
+  }else if(at==='home'){
+    const p=placeById.home,dp=doorPos(p);
+    playerCarMesh.position.set(dp.x+2.6,0,dp.z+3.4);
+    playerCarMesh.rotation.y=Math.PI/2;
+    playerCarMesh.userData.parked={x:dp.x+2.6,z:dp.z+3.4,ry:Math.PI/2};
+  }else if(playerCarMesh.userData.parked&&!G.inCar){
+    const pk=playerCarMesh.userData.parked;
+    playerCarMesh.position.set(pk.x,0,pk.z);
+    playerCarMesh.rotation.y=pk.ry;
   }
+  updateCarHud();
+}
+function currentVehicleSpec(){
+  if(G.vehicle&&G.vehicle.kind==='van')return VAN_SPEC;
+  const cur=currentCarRecord();
+  return cur?cur.spec:GENERIC_CAR;
 }
 function enterVehicle(kind){
   const mesh=kind==='van'?ensureVan():playerCarMesh;
   if(!mesh)return;
+  if(kind!=='van'){
+    const cur=currentCarRecord();
+    if(cur&&cur.record.fuel<=0.05){
+      toast('⛽ 燃料が空だよ…ガソリンスタンドかカーショップで給油して',4200);
+      sfx.bad();return;
+    }
+  }
   G.inCar=true;
   G.vehicle={kind,mesh,speed:0,ry:mesh.rotation.y};
   G.pos.copy(mesh.position);
   playerMeshHolder.mesh.visible=false;
-  toast(kind==='van'?'🚚 配達バンに乗った（W/Sで前後、A/Dでハンドル）':'🚗 車に乗った（W/Sで前後、A/Dでハンドル）');
+  toast(kind==='van'?'🚚 配達バンに乗った（W/Sで前後、A/Dでハンドル）'
+    :'🚗 '+carDisplayName(currentVehicleSpec())+'に乗った（W/Sで前後、A/Dでハンドル）');
   beep(440,.1);
+  updateCarHud();sendPresenceSoon();
 }
 function exitVehicle(){
   if(!G.inCar||!G.vehicle)return;
@@ -2723,6 +3365,24 @@ function exitVehicle(){
   G.ry=G.vehicle.ry;G.vehicle=null;
   playerMeshHolder.mesh.visible=true;
   beep(380,.09);
+  updateCarHud();saveGame();sendPresenceSoon();
+}
+function updateCarHud(){
+  const hud=$('carHud');if(!hud)return;
+  if(!G.inCar||!G.vehicle){hud.classList.add('hidden');return;}
+  const spec=currentVehicleSpec();
+  const speedKmh=Math.round(Math.abs(G.vehicle.speed)*6);
+  let fuelText='';
+  if(G.vehicle.kind!=='van'){
+    const cur=currentCarRecord();
+    if(cur){
+      const pct=Math.round(cur.record.fuel/spec.tank*100);
+      fuelText=' ／ '+(spec.ev?'🔌':'⛽')+'<span class="'+(pct<=15?'fuelLow':'')+'">'+pct+'%</span>';
+    }
+  }
+  const html='🚗 '+escHtml(spec.maker+' '+spec.model)+' ／ '+speedKmh+'km/h'+fuelText;
+  if(_hudCache.carHud!==html){_hudCache.carHud=html;hud.innerHTML=html;}
+  hud.classList.remove('hidden');
 }
 /* ============================================================
    Controls / movement / interaction
@@ -2730,8 +3390,8 @@ function exitVehicle(){
 const keys={};
 let joyVec={x:0,y:0};
 function panelOpen(){return !$('panelOverlay').classList.contains('hidden');}
-function typing(){return document.activeElement===$('chatInput')||
-  document.activeElement===$('nameInput')||document.activeElement===$('roomInput');}
+function typing(){const a=document.activeElement;
+  return !!a&&(a.tagName==='INPUT'||a.tagName==='SELECT'||a.tagName==='TEXTAREA');}
 addEventListener('keydown',e=>{
   if(typing())return;
   if(G.placement){
@@ -2868,25 +3528,54 @@ function updateMovement(dt){
 }
 function updateDriving(dt,ix,iz){
   const v=G.vehicle;
+  const spec=currentVehicleSpec();
+  const cur=v.kind==='van'?null:currentCarRecord();
+  const condition=cur?cur.record.condition:100;
+  const condFactor=0.72+0.28*(condition/100);
+  const outOfFuel=!!(cur&&cur.record.fuel<=0.01);
+  // game speed units: kei ~13, family ~17, sports up to ~27
+  const topGame=clamp(spec.topSpeed/11.5,11,27.5)*condFactor;
+  const accelRate=clamp(34-spec.accel100*1.9,8,26)*condFactor;
   const accel=-iz; // W = forward
-  if(accel>0)v.speed+=accel*11*dt;
-  else if(accel<0)v.speed+=accel*13*dt;
-  v.speed-=v.speed*0.55*dt;
-  v.speed=clamp(v.speed,-8,17);
-  if(Math.abs(v.speed)>0.25){
-    v.ry-=ix*dt*1.55*clamp(Math.abs(v.speed)/6,0.25,1)*(v.speed<0?-1:1);
+  if(accel>0&&!outOfFuel)v.speed+=accel*accelRate*dt*(1-Math.max(0,v.speed)/topGame*0.72);
+  else if(accel<0)v.speed+=accel*(accelRate+3)*dt;
+  if(outOfFuel&&accel>0&&Math.abs(v.speed)<0.4){
+    if(!v._fuelWarned||performance.now()-v._fuelWarned>5000){
+      v._fuelWarned=performance.now();
+      toast('⛽ 燃料切れ！ガソリンスタンドかカーショップで給油して',3600);sfx.bad();
+    }
   }
+  v.speed-=v.speed*(0.22+spec.handling/700)*dt;
+  v.speed=clamp(v.speed,-8,topGame);
+  if(Math.abs(v.speed)>0.25){
+    const steer=1.05+spec.handling/95;
+    v.ry-=ix*dt*steer*clamp(Math.abs(v.speed)/6,0.25,1)*(v.speed<0?-1:1);
+  }
+  const prevX=G.pos.x,prevZ=G.pos.z;
   G.pos.x+=Math.sin(v.ry)*v.speed*dt;
   G.pos.z+=Math.cos(v.ry)*v.speed*dt;
   G.pos.x=clamp(G.pos.x,-55,55);G.pos.z=clamp(G.pos.z,-55,58);
   const before={x:G.pos.x,z:G.pos.z};
-  collide(G.pos,1.45);
+  collide(G.pos,spec.body==='軽'?1.15:1.45);
   if(Math.abs(before.x-G.pos.x)+Math.abs(before.z-G.pos.z)>0.02)v.speed*=0.45;
+  const travelled=dist2d(prevX,prevZ,G.pos.x,G.pos.z);
+  if(cur&&travelled>0){
+    // town-scale consumption (x9) so fuel matters in a small town
+    const litres=travelled/1000/Math.max(4,spec.fuelEco)*9;
+    cur.record.fuel=clamp(cur.record.fuel-litres,0,spec.tank);
+    cur.record.condition=clamp(cur.record.condition-travelled*0.00035,5,100);
+    if(cur.record.fuel<=spec.tank*0.12&&cur.record.fuel>0&&
+       (!v._lowWarned||performance.now()-v._lowWarned>30000)){
+      v._lowWarned=performance.now();
+      toast('⛽ 燃料が少ないよ（残り'+Math.round(cur.record.fuel/spec.tank*100)+'%）',3200);
+    }
+  }
   v.mesh.position.set(G.pos.x,0,G.pos.z);
   v.mesh.rotation.y=v.ry;
   G.ry=v.ry;
   // gentle camera follow behind car
   G.camYaw=angleLerp(G.camYaw,v.ry+Math.PI,dt*1.6);
+  updateCarHud();
 }
 function updateCamera(dt){
   const dist=G.inCar?10.5:(G.scene==='town'?7.6:5.4);
@@ -2923,6 +3612,12 @@ function findInteract(){
       const t=G.job.targets[G.job.orderIdx];
       if(t&&dist2d(px,pz,t.x,t.z)<=5.2)return{label:'📦 配達する',fn:()=>tryDeliver()};
     }
+    if(G.vehicle&&G.vehicle.kind!=='van'){
+      const gas=placeById.gasstation,shop=placeById.carshop;
+      const gd=doorPos(gas),sd=doorPos(shop);
+      if(dist2d(px,pz,gd.x,gd.z)<9||dist2d(px,pz,sd.x,sd.z)<9)
+        return{label:'⛽ 給油・整備する',fn:()=>fuelServicePanel('gas')};
+    }
     return{label:'車を降りる',fn:exitVehicle};
   }
   if(G.scene==='town'){
@@ -2935,8 +3630,10 @@ function findInteract(){
         return{label:'🚚 配達シフトを始める',fn:startDelivery};
     }
     if(hasCar()&&playerCarMesh&&playerCarMesh.visible&&
-       dist2d(px,pz,playerCarMesh.position.x,playerCarMesh.position.z)<3.4)
-      return{label:'🚗 車に乗る',fn:()=>enterVehicle('own')};
+       dist2d(px,pz,playerCarMesh.position.x,playerCarMesh.position.z)<3.4){
+      const cur=currentCarRecord();
+      return{label:'🚗 '+(cur?cur.spec.maker+' '+cur.spec.model:'車')+'に乗る',fn:()=>enterVehicle('own')};
+    }
     let best=null,bestD=3.0;
     PLACES.forEach(p=>{
       if(p.open)return;
@@ -3043,6 +3740,9 @@ $('menuBtn').onclick=()=>{
   const items=[];
   if(G.job)items.push({label:'⏹️ シフトを終了する',sub:'働いた分はもらえます',fn:()=>{closePanel();quitShift();}});
   items.push({label:'🏠 住まい・模様替え・料理',sub:currentHome().name+' ／ 快適度 '+comfortScore()+' ／ 清潔度 '+Math.round(S.cleanliness),fn:homePanel});
+  {const cur=currentCarRecord();
+   items.push({label:'🚗 ガレージ・車',sub:cur?carDisplayName(cur.spec)+' ／ 燃料 '+Math.round(cur.record.fuel)+'/'+cur.spec.tank+'L':'車を持っていない（カーショップへ）',
+     fn:()=>garagePanel(G.scene==='home'?'home':'shop')});}
   items.push({label:'🎯 人生の目標',fn:goalsPanel});
   items.push({label:'👥 オンライン一覧',fn:onlinePanel});
   items.push({label:'🎮 操作方法',fn:helpPanel});
@@ -3052,7 +3752,7 @@ $('menuBtn').onclick=()=>{
     '<br>仕事Lv'+skillLv(S.skills.work)+' 釣りLv'+skillLv(S.skills.fish)+
     ' 体力Lv'+skillLv(S.skills.body)+' 知識Lv'+skillLv(S.skills.mind)+' 料理Lv'+skillLv(S.skills.cook)+
     '<br>🏠 '+currentHome().name+' ／ 快適度 '+comfortScore()+' ／ 清潔度 '+Math.round(S.cleanliness)+' ／ 気分 '+Math.round(S.mood)+
-    (S.carOwned?'<br>🚗 車を所有中':hasCar()?'<br>🔑 レンタカー利用中（'+S.rentCarUntilDay+'日目まで）':'')+
+    (()=>{const cur=currentCarRecord();return cur?'<br>🚗 '+escHtml(carDisplayName(cur.spec))+(cur.rental?'（レンタカー・'+S.rental.untilDay+'日目まで）':'')+' ／ 燃料 '+Math.round(cur.record.fuel)+'/'+cur.spec.tank+'L':'';})()+
     '<br>家賃：'+(homeRent()?(S.lastRentDay+7)+'日目に '+yen(homeRent()):'なし（購入済み）'),items);
 };
 function goalsPanel(){
@@ -3071,7 +3771,7 @@ function helpPanel(){
    'カメラ：マウス・指でドラッグ<br>'+
    'アクション：Eキー／緑のボタン（店に入る・作業する）<br>'+
    'ジャンプ：Space ／ 手を振る：Q<br>'+
-   '車：W/Sで前後、A/Dでハンドル<br><br>'+
+   '車：W/Sで前後、A/Dでハンドル。カーショップで国産車中心に全'+CAR_CATALOG.length+'種（年式・グレード別）から選べて、ガレージに3台まで所有・売却・乗り換えができる。燃料が減るのでガソリンスタンド（街の東北）かカーショップで給油、状態が落ちたら整備しよう。<br><br>'+
    '仕事は店の中を実際に歩いて働くシフト制。光る緑マーカーが次の作業先。'+
    '「正しい棚・区画・届け先」を選ぶ場面ではマーカーが消えるので、自分で判断して歩いて行こう。<br><br>'+
    '住まい：街の西側の不動産屋で引っ越し・一戸建て購入、家具屋で家具購入。'+
@@ -3154,7 +3854,9 @@ function myPresence(){
   return{t:'p',id:NET.myId,name:G.name,color:G.color,
     x:+G.pos.x.toFixed(2),y:+G.pos.y.toFixed(2),z:+G.pos.z.toFixed(2),
     ry:+G.ry.toFixed(3),scene:G.scene,inCar:G.inCar,
-    carColor:G.vehicle&&G.vehicle.kind==='van'?0xf5f5f5:S.carColor,
+    carColor:G.vehicle&&G.vehicle.kind==='van'?0xf5f5f5:(currentCarRecord()?currentCarRecord().record.color:S.carColor),
+    carId:G.vehicle&&G.vehicle.kind==='van'?'van':(currentCarRecord()?currentCarRecord().spec.id:null),
+    carBody:G.vehicle&&G.vehicle.kind==='van'?'バン':(currentCarRecord()?currentCarRecord().spec.body:null),
     carry:G.carry?G.carry.label:null,carryColor:G.carry?G.carry.color:0xffffff};
 }
 function netSend(msg){
@@ -3327,8 +4029,18 @@ function applyPresence(p,fromRoster){
   if(p.carry)u.carryMesh.material=mat(p.carryColor||0xffffff);
   u.cap.visible=!!p.carry||false;
   if(p.inCar){
-    if(!rp.carMesh)rp.carMesh=makeCarMesh(p.carColor||0x888888);
-    rp.carMesh.userData.bodyMat.color.setHex(p.carColor||0x888888);
+    const spec=carSpecById(p.carId); // unknown/old clients -> generic sedan
+    const body=p.carBody||spec.body;
+    if(!rp.carMesh||rp.carVariantId!==(p.carId||null)||rp.carMesh.userData.bodyType!==body){
+      const oldPos=rp.carMesh?rp.carMesh.position.clone():null;
+      const oldRy=rp.carMesh?rp.carMesh.rotation.y:rp.ry;
+      if(rp.carMesh)scene.remove(rp.carMesh);
+      rp.carMesh=makeCarMesh(p.carColor||0x888888,body);
+      if(oldPos)rp.carMesh.position.copy(oldPos);
+      rp.carMesh.rotation.y=oldRy;
+      rp.carVariantId=p.carId||null;
+    }
+    setCarMeshColor(rp.carMesh,p.carColor||0x888888);
   }
 }
 function removeRemote(id,announce){
@@ -3544,6 +4256,7 @@ function sanitizeRoom(s){
 function beginGame(){
   $('startScreen').classList.add('hidden');
   $('hud').classList.remove('hidden');
+  ensureCarData();
   rebuildHomeInterior();
   autoArrangeFurnitureAfterMove();
   buildPlayerMesh();
