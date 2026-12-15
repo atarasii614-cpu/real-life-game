@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>リアル生活ゲーム</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -12,7 +12,7 @@
   .hidden{display:none!important}
   /* ===== HUD ===== */
   #hud{position:fixed;inset:0;pointer-events:none;z-index:10}
-  #status{position:absolute;top:8px;left:8px;background:rgba(20,28,40,.72);color:#fff;border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.5;min-width:168px;backdrop-filter:blur(3px)}
+  #status{position:absolute;top:8px;left:8px;background:rgba(20,28,40,.72);color:#fff;border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.5;min-width:168px}
   #status .money{font-size:17px;font-weight:bold;color:#ffd94d}
   .bar{height:8px;background:rgba(255,255,255,.25);border-radius:4px;margin:2px 0 5px;overflow:hidden}
   .bar>div{height:100%;border-radius:4px;transition:width .3s}
@@ -47,6 +47,8 @@
   #chatBar{position:absolute;left:10px;bottom:8px;display:flex;gap:6px;pointer-events:auto;width:min(340px,70vw)}
   #chatInput{flex:1;border-radius:10px;border:1px solid rgba(255,255,255,.5);padding:10px;font-size:14px;background:rgba(255,255,255,.94)}
   #chatSend{border-radius:10px;border:none;background:#2e75b6;color:#fff;padding:0 16px;font-size:14px;cursor:pointer}
+  #chatToggle{display:none;position:absolute;left:10px;bottom:206px;pointer-events:auto;background:rgba(20,28,40,.78);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:8px 13px;font-size:13px;cursor:pointer;z-index:12}
+  #chatToggle .badge{display:none;background:#e64545;color:#fff;border-radius:999px;padding:0 6px;margin-left:5px;font-size:11px;font-weight:bold}
   #toast{position:absolute;top:16%;left:50%;transform:translateX(-50%);background:rgba(20,28,40,.88);color:#fff;border-radius:12px;padding:11px 22px;font-size:15px;text-align:center;max-width:90vw;transition:opacity .4s;z-index:30}
   /* ===== overlays / panels ===== */
   .overlay{position:fixed;inset:0;background:rgba(10,16,26,.55);z-index:40;display:flex;align-items:center;justify-content:center;padding:14px}
@@ -84,11 +86,48 @@
   .title{font-size:27px;font-weight:bold;text-align:center;color:#1d4e79;margin-bottom:2px}
   .subtitle{text-align:center;font-size:13px;color:#666;margin-bottom:14px}
   #connStatus{text-align:center;font-size:13px;color:#b06a00;min-height:19px;margin-top:8px}
-  @media (max-width:640px){
-    #status{min-width:138px;font-size:12px;padding:6px 9px}
-    #minimap{width:96px;height:96px}
-    #chatLog{bottom:206px}
-    #jobCard .step{font-size:15px}
+  @media (max-width:768px){
+    /* compact status, top-left */
+    #status{top:calc(6px + env(safe-area-inset-top));left:calc(6px + env(safe-area-inset-left));
+      min-width:0;width:124px;font-size:11px;line-height:1.35;padding:6px 8px;border-radius:10px}
+    #status .money{font-size:14px}
+    #skillLine{display:none}
+    .bar{height:5px;margin:1px 0 3px}
+    .barLabel{font-size:10px}
+    /* room code lives in the online panel / menu on mobile */
+    #roomInfo{display:none!important}
+    /* small minimap + compact buttons, top-right */
+    #topRight{top:calc(6px + env(safe-area-inset-top));right:calc(6px + env(safe-area-inset-right));gap:5px}
+    #minimap{width:72px;height:72px;border-radius:10px;border-width:1.5px}
+    .hudBtn{padding:6px 9px;font-size:11.5px;border-radius:9px;min-height:34px}
+    /* job card sits under the status box, clear of the right column */
+    #jobCard{top:calc(104px + env(safe-area-inset-top));left:calc(6px + env(safe-area-inset-left));
+      transform:none;max-width:calc(100vw - 118px);padding:6px 10px;text-align:left;border-radius:11px}
+    #jobCard .order{font-size:11px}
+    #jobCard .step{font-size:14px}
+    #jobCard .sub{font-size:11px}
+    #carryInfo{bottom:calc(150px + env(safe-area-inset-bottom));font-size:12px;padding:4px 10px;max-width:70vw;text-align:center}
+    #prompt{bottom:calc(192px + env(safe-area-inset-bottom));font-size:13px;padding:6px 12px;
+      white-space:normal;text-align:center;max-width:64vw}
+    /* touch controls */
+    #joyBase{left:calc(16px + env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));width:112px;height:112px}
+    #joyKnob{width:48px;height:48px}
+    #actionBtn{right:calc(16px + env(safe-area-inset-right));bottom:calc(34px + env(safe-area-inset-bottom));width:78px;height:78px;font-size:14px}
+    .subBtns{right:calc(20px + env(safe-area-inset-right));bottom:calc(126px + env(safe-area-inset-bottom));gap:7px}
+    .roundBtn{width:48px;height:48px;font-size:10.5px}
+    /* chat collapsed behind a toggle by default */
+    #chatToggle{display:block;left:calc(10px + env(safe-area-inset-left));bottom:calc(148px + env(safe-area-inset-bottom))}
+    #chatLog,#chatBar{display:none}
+    body.chat-open #chatLog{display:flex;left:calc(10px + env(safe-area-inset-left));
+      bottom:calc(238px + env(safe-area-inset-bottom));width:min(300px,74vw);max-height:118px}
+    body.chat-open #chatBar{display:flex;left:calc(10px + env(safe-area-inset-left));
+      bottom:calc(190px + env(safe-area-inset-bottom));width:min(320px,80vw)}
+    #chatInput{font-size:16px;padding:9px} /* 16px stops iOS focus zoom */
+    #toast{top:calc(12% + env(safe-area-inset-top));font-size:13.5px;padding:9px 16px}
+    #timingWrap,#progressWrap{bottom:calc(226px + env(safe-area-inset-bottom));width:min(420px,94vw)}
+    .overlay{padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom))}
+    .panel{padding:16px;max-height:94dvh;border-radius:15px}
+    .title{font-size:23px}
   }
 </style>
 </head>
@@ -116,6 +155,7 @@
   </div>
   <div id="carryInfo" class="hidden"></div>
   <div id="prompt" class="hidden"></div>
+  <button id="chatToggle">💬 チャット<span class="badge" id="chatBadge">0</span></button>
   <div id="chatLog"></div>
   <div id="chatBar">
     <input id="chatInput" type="text" placeholder="チャット…" maxlength="80">
@@ -235,8 +275,8 @@ const CLOTH_COLORS=[0x2e75b6,0xd64545,0x3aa655,0xf2b134,0x8e5bb5,0xef7fb1,0x35b5
 /* ============================================================
    Three.js scene
    ============================================================ */
-const renderer=new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+const renderer=new THREE.WebGLRenderer({antialias:true,stencil:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));
 renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -244,11 +284,13 @@ $('game').appendChild(renderer.domElement);
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x87ceeb);
 scene.fog=new THREE.Fog(0x87ceeb,70,190);
-const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,0.1,400);
+const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,0.5,260);
 const hemi=new THREE.HemisphereLight(0xcfe8ff,0x6a8f5a,0.75);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff2d8,1.05);
 sun.position.set(40,60,25);sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048);
+sun.shadow.mapSize.set(1536,1536);
+sun.shadow.bias=-0.0006;
+sun.shadow.normalBias=0.6;
 sun.shadow.camera.left=-75;sun.shadow.camera.right=75;
 sun.shadow.camera.top=75;sun.shadow.camera.bottom=-75;
 scene.add(sun);scene.add(sun.target);
@@ -319,19 +361,21 @@ function doorPos(p){
 /* ---------- town geometry ---------- */
 const townGroup=new THREE.Group();scene.add(townGroup);
 (function buildTown(){
-  const ground=new THREE.Mesh(new THREE.PlaneGeometry(240,240),mat(0x79b657));
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(240,240),
+    mat(0x79b657,{polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2}));
   ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;townGroup.add(ground);
   // roads (cross + ring segments)
-  const roadMat=mat(0x3c4148),walkMat=mat(0xb9bec6);
+  const roadMat=mat(0x3c4148,{polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}),
+        walkMat=mat(0xb9bec6,{polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
   function road(w,d,x,z){
     const r=new THREE.Mesh(new THREE.PlaneGeometry(w,d),roadMat);
-    r.rotation.x=-Math.PI/2;r.position.set(x,0.02,z);r.receiveShadow=true;townGroup.add(r);
+    r.rotation.x=-Math.PI/2;r.position.set(x,0.045,z);r.receiveShadow=true;townGroup.add(r);
     // center dashes
     const horiz=w>d,len=horiz?w:d;
     for(let i=-len/2+2;i<len/2-1;i+=4){
       const dash=new THREE.Mesh(new THREE.PlaneGeometry(horiz?2:0.28,horiz?0.28:2),mat(0xf5f0d0));
       dash.rotation.x=-Math.PI/2;
-      dash.position.set(horiz?x+i:x,0.035,horiz?z:z+i);townGroup.add(dash);
+      dash.position.set(horiz?x+i:x,0.075,horiz?z:z+i);townGroup.add(dash);
     }
   }
   road(112,9,0,0);road(9,112,0,0);
@@ -339,7 +383,7 @@ const townGroup=new THREE.Group();scene.add(townGroup);
   road(7,112,-25,0);road(7,112,26,0);
   // plaza
   const plaza=new THREE.Mesh(new THREE.CircleGeometry(8.5,36),walkMat);
-  plaza.rotation.x=-Math.PI/2;plaza.position.set(0,0.03,0);plaza.receiveShadow=true;townGroup.add(plaza);
+  plaza.rotation.x=-Math.PI/2;plaza.position.set(0,0.065,0);plaza.receiveShadow=true;townGroup.add(plaza);
   const fountain=new THREE.Mesh(new THREE.CylinderGeometry(2.4,2.7,0.8,24),mat(0x9db8c8));
   fountain.position.set(0,0.4,0);fountain.castShadow=true;townGroup.add(fountain);
   const water=new THREE.Mesh(new THREE.CylinderGeometry(2.15,2.15,0.15,24),mat(0x4aa3d8));
@@ -349,9 +393,9 @@ const townGroup=new THREE.Group();scene.add(townGroup);
   addCollider(0,0,5.6,5.6);
   // river (south)
   const river=new THREE.Mesh(new THREE.PlaneGeometry(150,11),mat(0x3f96d4));
-  river.rotation.x=-Math.PI/2;river.position.set(0,0.04,52);townGroup.add(river);
+  river.rotation.x=-Math.PI/2;river.position.set(0,0.09,52);townGroup.add(river);
   const bank=new THREE.Mesh(new THREE.PlaneGeometry(150,2.4),mat(0xd9c79a));
-  bank.rotation.x=-Math.PI/2;bank.position.set(0,0.03,45.6);townGroup.add(bank);
+  bank.rotation.x=-Math.PI/2;bank.position.set(0,0.06,45.6);townGroup.add(bank);
   const bridge=box(7,0.5,13,0x9a7b55,0,0.35,52,townGroup);
   bridge.receiveShadow=true;
   addCollider(-40,52,73,11);addCollider(40,52,73,11); // water blocks, bridge gap at x∈[-3.5,3.5]
@@ -366,7 +410,7 @@ const townGroup=new THREE.Group();scene.add(townGroup);
       board.position.set(p.x-p.w/2+1,2.9,p.z-p.d/2+1);board.castShadow=true;townGroup.add(board);
       if(p.id==='park'){
         const lawn=new THREE.Mesh(new THREE.PlaneGeometry(p.w,p.d),mat(0x8fd45e));
-        lawn.rotation.x=-Math.PI/2;lawn.position.set(p.x,0.025,p.z);lawn.receiveShadow=true;townGroup.add(lawn);
+        lawn.rotation.x=-Math.PI/2;lawn.position.set(p.x,0.055,p.z);lawn.receiveShadow=true;townGroup.add(lawn);
         for(let i=0;i<7;i++)makeTree(p.x+rand(-p.w/2+2,p.w/2-2),p.z+rand(-p.d/2+2,p.d/2-2),rand(.9,1.4));
         for(let i=0;i<3;i++){const bx=p.x-5+i*5,bz=p.z+3;
           box(2.2,0.14,0.6,0x9a7b55,bx,0.5,bz,townGroup);
@@ -374,7 +418,7 @@ const townGroup=new THREE.Group();scene.add(townGroup);
           box(0.14,0.5,0.55,0x666666,bx-0.9,0.25,bz,townGroup);
           box(0.14,0.5,0.55,0x666666,bx+0.9,0.25,bz,townGroup);}
         const pond=new THREE.Mesh(new THREE.CircleGeometry(3,26),mat(0x5db2e0));
-        pond.rotation.x=-Math.PI/2;pond.position.set(p.x+4.5,0.04,p.z-3.5);townGroup.add(pond);
+        pond.rotation.x=-Math.PI/2;pond.position.set(p.x+4.5,0.085,p.z-3.5);townGroup.add(pond);
       }
       return;
     }
@@ -392,7 +436,7 @@ const townGroup=new THREE.Group();scene.add(townGroup);
     for(let f=0;f<floors;f++)for(let i=0;i<Math.floor(p.w/2.6);i++){
       const wx=-p.w/2+1.6+i*2.6,wy=1.9+f*3;
       if(wy>p.h-0.8)continue;
-      [[wx,p.d/2+0.03,0],[wx,-p.d/2-0.03,Math.PI]].forEach(([x,z,ry])=>{
+      [[wx,p.d/2+0.06,0],[wx,-p.d/2-0.06,Math.PI]].forEach(([x,z,ry])=>{
         const win=new THREE.Mesh(new THREE.PlaneGeometry(1.4,1.5),winMat);
         win.position.set(x,wy,z);win.rotation.y=ry;g.add(win);
       });
@@ -656,23 +700,42 @@ const SKY=[
   {h:21,sky:0x0b1026,fog:0x0b1026,sun:0.05,hemi:0.22},
   {h:24,sky:0x0b1026,fog:0x0b1026,sun:0.05,hemi:0.22}
 ];
+/* Sun position is set in exactly one place. (It used to be set both
+   per-frame relative to the player and every 0.3s relative to the
+   origin, so the shadow frustum jumped back and forth = flicker.)
+   The frustum centre is snapped to shadow-texel steps so shadows
+   don't shimmer while walking. */
+const _sunDir=new THREE.Vector3();
+function updateSunPosition(){
+  const ang=(S.minutes/60-6)/12*Math.PI;
+  _sunDir.set(Math.cos(ang)*55,Math.max(14,Math.sin(ang)*60),30).normalize();
+  const texel=150/1536; // shadow camera span / map size
+  const cx=Math.round(G.pos.x/texel)*texel;
+  const cz=Math.round(G.pos.z/texel)*texel;
+  sun.target.position.set(cx,0,cz);
+  sun.position.set(cx+_sunDir.x*80,_sunDir.y*80,cz+_sunDir.z*80);
+}
+const _skyColA=new THREE.Color(),_skyColB=new THREE.Color(),
+      _rainCol=new THREE.Color(0x5a6a7a),_cloudCol=new THREE.Color(0x9db4c4);
+let _nightState=null;
 function updateSky(){
   const h=S.minutes/60;
   let a=SKY[0],b=SKY[SKY.length-1];
   for(let i=0;i<SKY.length-1;i++)if(h>=SKY[i].h&&h<=SKY[i+1].h){a=SKY[i];b=SKY[i+1];break;}
   const t=(h-a.h)/Math.max(0.001,b.h-a.h);
-  const cA=new THREE.Color(a.sky),cB=new THREE.Color(b.sky);
-  const sky=cA.lerp(cB,t);
-  if(G.weather==='rain')sky.lerp(new THREE.Color(0x5a6a7a),0.55);
-  else if(G.weather==='cloudy')sky.lerp(new THREE.Color(0x9db4c4),0.4);
+  _skyColA.setHex(a.sky);_skyColB.setHex(b.sky);
+  const sky=_skyColA.lerp(_skyColB,t);
+  if(G.weather==='rain')sky.lerp(_rainCol,0.55);
+  else if(G.weather==='cloudy')sky.lerp(_cloudCol,0.4);
   scene.background.copy(sky);scene.fog.color.copy(sky);
   sun.intensity=lerp(a.sun,b.sun,t)*(G.weather==='rain'?0.55:G.weather==='cloudy'?0.8:1);
   hemi.intensity=lerp(a.hemi,b.hemi,t);
-  const ang=(h-6)/12*Math.PI;
-  sun.position.set(Math.cos(ang)*55,Math.max(6,Math.sin(ang)*60),30);
   const night=(h<6.2||h>18.6);
-  (window._lampMats||[]).forEach(m=>m.emissive.setHex(night?0xffd97a:0x000000));
-  PLACES.forEach(p=>{if(p._winMat)p._winMat.emissive.setHex(night?0xcc9933:0x223344);});
+  if(night!==_nightState){ // only touch emissives when day/night flips
+    _nightState=night;
+    (window._lampMats||[]).forEach(m=>m.emissive.setHex(night?0xffd97a:0x000000));
+    PLACES.forEach(p=>{if(p._winMat)p._winMat.emissive.setHex(night?0xcc9933:0x223344);});
+  }
   rain.visible=(G.weather==='rain'&&G.scene==='town');
 }
 function updateWeather(dt){
@@ -915,7 +978,7 @@ function buildInterior(place,idx){
   // floor tiles hint
   for(let x=-W/2+2;x<W/2;x+=2){
     const line=new THREE.Mesh(new THREE.PlaneGeometry(0.05,D),mat(0x000000,{transparent:true,opacity:0.08}));
-    line.rotation.x=-Math.PI/2;line.position.set(x,0.012,0);g.add(line);
+    line.rotation.x=-Math.PI/2;line.position.set(x,0.03,0);g.add(line);
   }
   const wallH=3.7,wt=0.35;
   const wallMat=mat(def.wall);
@@ -940,7 +1003,7 @@ function buildInterior(place,idx){
   const winMat=new THREE.MeshLambertMaterial({color:0xbfe0f2,emissive:0x334455});
   for(let i=0;i<Math.floor(W/4.5);i++){
     const win=new THREE.Mesh(new THREE.PlaneGeometry(2.2,1.5),winMat);
-    win.position.set(-W/2+3+i*4.5,2.3,-D/2+0.03);g.add(win);
+    win.position.set(-W/2+3+i*4.5,2.3,-D/2+0.07);g.add(win);
   }
   // ceiling lamps
   for(let i=0;i<3;i++){
@@ -1937,10 +2000,7 @@ function updateCamera(dt){
   }
   camera.position.lerp(desired,1-Math.pow(0.0001,dt));
   camera.lookAt(target);
-  // keep sun shadow centered on player
-  sun.position.set(G.pos.x+Math.cos((S.minutes/60-6)/12*Math.PI)*55,
-                   Math.max(14,Math.sin((S.minutes/60-6)/12*Math.PI)*60),G.pos.z+30);
-  sun.target.position.set(G.pos.x,0,G.pos.z);
+  updateSunPosition();
 }
 
 /* ---------- interaction detection ---------- */
@@ -2005,32 +2065,36 @@ function findInteract(){
   });
   return best;
 }
-let interactTimer=0;
+let interactTimer=0,_promptShown=null,_jobSubCache='';
 function updateInteract(dt){
   interactTimer-=dt;
   if(interactTimer>0)return;
-  interactTimer=0.12;
+  interactTimer=0.15;
   G.interactTarget=findInteract();
-  const prompt=$('prompt'),btn=$('actionBtn');
-  if(G.interactTarget){
-    prompt.textContent=G.interactTarget.label;
-    prompt.classList.remove('hidden');
-    btn.textContent='アクション';
-    btn.disabled=false;
-  }else{
-    prompt.classList.add('hidden');
-    btn.disabled=true;
+  const label=G.interactTarget?G.interactTarget.label:null;
+  if(label!==_promptShown){ // touch DOM only on change
+    _promptShown=label;
+    const prompt=$('prompt'),btn=$('actionBtn');
+    if(label){
+      prompt.textContent=label;
+      prompt.classList.remove('hidden');
+      btn.disabled=false;
+    }else{
+      prompt.classList.add('hidden');
+      btn.disabled=true;
+    }
   }
   // job distance readout
   if(G.job&&markerTarget){
     const d=dist2d(G.pos.x,G.pos.z,markerTarget.x,markerTarget.z);
-    const sub=$('jobSub');
+    let text;
     if(G.job.type!=='delivery'){
       const order=G.job.orders[G.job.orderIdx];
-      sub.textContent=(order?order.title+'　':'')+'次の場所まで '+Math.max(0,d-1).toFixed(0)+'m';
+      text=(order?order.title+'　':'')+'次の場所まで '+Math.max(0,d-1).toFixed(0)+'m';
     }else{
-      sub.textContent='配達先まで '+Math.max(0,d-2).toFixed(0)+'m（車でマーカーに入って「配達する」）';
+      text='配達先まで '+Math.max(0,d-2).toFixed(0)+'m（車でマーカーに入って「配達する」）';
     }
+    if(text!==_jobSubCache){_jobSubCache=text;$('jobSub').textContent=text;}
   }
 }
 function doAction(){
@@ -2040,18 +2104,29 @@ function doAction(){
 }
 
 /* ---------- HUD / menu / minimap ---------- */
+const _hudCache={};
+function setText(id,text){
+  if(_hudCache[id]===text)return;
+  _hudCache[id]=text;$(id).textContent=text;
+}
+function setBar(id,val){
+  const v=Math.round(clamp(val,0,100));
+  if(_hudCache[id]===v)return;
+  _hudCache[id]=v;$(id).style.width=v+'%';
+}
 function updateHUD(){
   if(!G.started)return;
-  $('clockLine').textContent=fmtClock()+' '+WEATHER_ICON[G.weather]+
-    (G.scene!=='town'?'　📍'+placeById[G.scene].name:'');
-  $('moneyLine').textContent=yen(S.money);
-  $('hungerFill').style.width=S.hunger+'%';
-  $('energyFill').style.width=S.energy+'%';
-  $('skillLine').textContent='仕事Lv'+skillLv(S.skills.work)+' 釣りLv'+skillLv(S.skills.fish)+
-    ' 体力Lv'+skillLv(S.skills.body)+' 知識Lv'+skillLv(S.skills.mind);
+  setText('clockLine',fmtClock()+' '+WEATHER_ICON[G.weather]+
+    (G.scene!=='town'?'　📍'+placeById[G.scene].name:''));
+  setText('moneyLine',yen(S.money));
+  setBar('hungerFill',S.hunger);
+  setBar('energyFill',S.energy);
+  setText('skillLine','仕事Lv'+skillLv(S.skills.work)+' 釣りLv'+skillLv(S.skills.fish)+
+    ' 体力Lv'+skillLv(S.skills.body)+' 知識Lv'+skillLv(S.skills.mind));
   const online=1+Object.keys(remotePlayers).length;
-  $('onlineBtn').textContent='👥 オンライン '+online+'人';
-  if(G.room&&!G.solo){
+  setText('onlineBtn','👥 オンライン '+online+'人');
+  if(G.room&&!G.solo&&_hudCache.roomInfo!==G.room){
+    _hudCache.roomInfo=G.room;
     $('roomInfo').textContent='部屋コード：'+G.room+'（友達に教えてね）';
     $('roomInfo').classList.remove('hidden');
   }
@@ -2112,7 +2187,8 @@ function drawMinimap(){
     });
     if(markerTarget&&G.job){
       mmx.fillStyle='#39e75f';
-      mmx.beginPath();mmx.arc(X(markerTarget.x),Y(markerTarget.z),6+Math.sin(performance.now()/180)*2,0,7);mmx.fill();
+      mmx.beginPath();mmx.arc(X(markerTarget.x),Y(markerTarget.z),7,0,7);mmx.fill();
+      mmx.strokeStyle='#ffffff';mmx.lineWidth=2.5;mmx.stroke();mmx.lineWidth=1;
     }
     Object.values(remotePlayers).forEach(rp=>{
       if(rp.scene!=='town')return;
@@ -2138,7 +2214,8 @@ function drawMinimap(){
     });
     if(markerTarget&&G.job){
       mmx.fillStyle='#39e75f';
-      mmx.beginPath();mmx.arc(X(markerTarget.x),Y(markerTarget.z),6+Math.sin(performance.now()/180)*2,0,7);mmx.fill();
+      mmx.beginPath();mmx.arc(X(markerTarget.x),Y(markerTarget.z),7,0,7);mmx.fill();
+      mmx.strokeStyle='#ffffff';mmx.lineWidth=2.5;mmx.stroke();mmx.lineWidth=1;
     }
     Object.values(remotePlayers).forEach(rp=>{
       if(rp.scene!==G.scene)return;
@@ -2391,7 +2468,20 @@ function updateRemotes(dt){
   }
 }
 /* chat */
+let chatUnread=0;
+function chatCollapsed(){
+  return innerWidth<=768&&!document.body.classList.contains('chat-open');
+}
+$('chatToggle').onclick=()=>{
+  const open=document.body.classList.toggle('chat-open');
+  if(open){chatUnread=0;$('chatBadge').style.display='none';}
+};
 function addChatLog(name,text,sys){
+  if(chatCollapsed()){
+    chatUnread++;
+    const b=$('chatBadge');b.textContent=chatUnread>9?'9+':chatUnread;
+    b.style.display='inline-block';
+  }
   const log=$('chatLog');
   const div=document.createElement('div');
   div.className='chatMsg'+(sys?' sys':'');
@@ -2491,22 +2581,28 @@ function loop(){
         m.rotation.y+=Math.sin(now/1400+i*1.7)*0.0009;
       });
     }
-    skyTimer-=dt;if(skyTimer<=0){skyTimer=0.3;updateSky();}
-    mapTimer-=dt;if(mapTimer<=0){mapTimer=0.12;drawMinimap();}
+    skyTimer-=dt;if(skyTimer<=0){skyTimer=1.0;updateSky();}
+    mapTimer-=dt;if(mapTimer<=0){mapTimer=0.25;drawMinimap();}
     G.saveTimer-=dt;if(G.saveTimer<=0){G.saveTimer=10;saveGame();}
   }
   if(marker.visible){
-    markerArrow.position.y=2.9+Math.sin(now/260)*0.28;
-    markerArrow.rotation.y+=dt*2.4;
-    const s=1+Math.sin(now/220)*0.1;
+    markerArrow.position.y=2.9+Math.sin(now/650)*0.16;
+    markerArrow.rotation.y+=dt*1.1;
+    const s=1+Math.sin(now/650)*0.045;
     markerRing.scale.set(s,s,1);
   }
   renderer.render(scene,camera);
 }
+let _lastW=innerWidth,_lastH=innerHeight,_resizeTimer=0;
 addEventListener('resize',()=>{
-  camera.aspect=innerWidth/innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth,innerHeight);
+  clearTimeout(_resizeTimer);
+  _resizeTimer=setTimeout(()=>{
+    if(Math.abs(innerWidth-_lastW)<2&&Math.abs(innerHeight-_lastH)<2)return;
+    _lastW=innerWidth;_lastH=innerHeight;
+    camera.aspect=innerWidth/innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth,innerHeight);
+  },120);
 });
 /* ---------- start screen ---------- */
 let selectedColor=CLOTH_COLORS[0];
