@@ -54,6 +54,22 @@
   #jobQuitDetail{width:100%;padding:9px;border:none;border-radius:9px;background:#f1e3e3;
     color:#8a2f2f;font:inherit;font-weight:bold;cursor:pointer}
   #carryInfo{position:absolute;bottom:118px;left:50%;transform:translateX(-50%);background:rgba(20,28,40,.75);color:#ffe9a8;border-radius:10px;padding:5px 14px;font-size:13px}
+  /* furniture placement: compact bottom bar, never a full panel */
+  #placeBar{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:25;
+    width:min(560px,96vw);background:rgba(20,28,40,.9);color:#fff;border:1px solid rgba(255,255,255,.35);
+    border-radius:16px;padding:9px 10px;pointer-events:auto;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+  #placeTitle{font-size:13px;font-weight:bold;text-align:center;margin-bottom:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #placeTitle .bad{color:#ff9a9a}#placeTitle .good{color:#8df0a4}
+  .placeBtns{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap}
+  .placeBtns button{min-width:44px;height:42px;border:none;border-radius:11px;background:#35465c;color:#fff;
+    font-size:17px;font-weight:bold;cursor:pointer;padding:0 10px}
+  .placeBtns button:active{transform:scale(.95)}
+  .placeBtns .placeOk{background:#2ea05a;font-size:14px;min-width:76px}
+  .placeBtns .placeOk:disabled{background:#68727e;opacity:.65}
+  .placeBtns .placeCancel{background:#6b4a4a;font-size:14px;min-width:64px}
+  .homeStats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:9px 0}
+  .homeStats div{background:#f2f6fb;border-radius:10px;padding:7px 9px;font-size:12.5px;color:#445}
+  .homeStats b{display:block;font-size:15px;color:#1d4e79}
   /* prompt / action */
   #prompt{position:absolute;bottom:170px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;border-radius:10px;padding:7px 16px;font-size:14px;white-space:nowrap}
   #actionBtn{position:absolute;right:22px;bottom:96px;width:86px;height:86px;border-radius:50%;background:rgba(46,160,90,.92);color:#fff;font-size:16px;font-weight:bold;border:3px solid rgba(255,255,255,.8);pointer-events:auto;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.35)}
@@ -160,6 +176,13 @@
     #timingWrap,#progressWrap{bottom:calc(226px + env(safe-area-inset-bottom));width:min(420px,94vw)}
     .overlay{padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom))}
     .panel{padding:16px;max-height:94dvh;border-radius:15px}
+    #placeBar{bottom:calc(8px + env(safe-area-inset-bottom));width:calc(100vw - 12px);padding:8px}
+    #placeTitle{font-size:12.5px;margin-bottom:6px}
+    .placeBtns{gap:5px;flex-wrap:nowrap}
+    .placeBtns button{min-width:40px;height:44px;padding:0 7px;font-size:16px}
+    .placeBtns .placeOk{min-width:68px;font-size:13px}
+    .placeBtns .placeCancel{min-width:56px;font-size:13px}
+    body.placing #joyBase,body.placing #actionBtn,body.placing .subBtns,body.placing #chatToggle{opacity:.18;pointer-events:none}
     .title{font-size:23px}
   }
   @media (max-width:360px){#jobCombo{display:none!important}}
@@ -202,6 +225,18 @@
     </div>
   </div>
   <div id="carryInfo" class="hidden"></div>
+  <div id="placeBar" class="hidden">
+    <div id="placeTitle">家具を配置中</div>
+    <div class="placeBtns">
+      <button type="button" data-place-move="-1,0" aria-label="左へ">◀</button>
+      <button type="button" data-place-move="0,-1" aria-label="奥へ">▲</button>
+      <button type="button" data-place-move="0,1" aria-label="手前へ">▼</button>
+      <button type="button" data-place-move="1,0" aria-label="右へ">▶</button>
+      <button type="button" id="placeRotate" aria-label="回転">⟳</button>
+      <button type="button" id="placeOk" class="placeOk">ここに置く</button>
+      <button type="button" id="placeCancel" class="placeCancel">やめる</button>
+    </div>
+  </div>
   <div id="prompt" class="hidden"></div>
   <button id="chatToggle">💬 チャット<span class="badge" id="chatBadge">0</span></button>
   <div id="chatLog"></div>
@@ -289,20 +324,46 @@ const sfx={
 /* ---------- persistent save (per player name) ---------- */
 const SAVE_PREFIX='realLifeGameSave:';
 function defaultSave(){return{
-  money:30000,day:1,minutes:8*60,hunger:80,energy:90,
-  skills:{work:0,fish:0,body:0,mind:0},
+  money:30000,day:1,minutes:8*60,hunger:80,energy:90,mood:70,
+  skills:{work:0,fish:0,body:0,mind:0,cook:0},
   carOwned:false,carColor:0x2e75b6,rentCarUntilDay:0,
-  goalsDone:{},stats:{jobs:0,deliveries:0,fishJobs:0,earned:0},
-  lastRentDay:1
+  goalsDone:{},stats:{jobs:0,deliveries:0,fishJobs:0,earned:0,cooks:0,furnitureBought:0,cleanings:0},
+  lastRentDay:1,
+  homeType:'oneroom',homeOwned:false,cleanliness:82,
+  furnitureInventory:{},
+  furniturePlaced:[
+    {uid:'starter-bed',type:'bed',x:-5,z:-1.2,rot:0},
+    {uid:'starter-table',type:'table',x:0.2,z:0.4,rot:0},
+    {uid:'starter-sofa',type:'sofa',x:-3.6,z:3.2,rot:0},
+    {uid:'starter-tv',type:'tv',x:4.4,z:2.2,rot:Math.PI},
+    {uid:'starter-fridge',type:'fridge',x:5.2,z:-2.6,rot:0}
+  ],
+  ingredients:{},dishes:{}
 };}
 let S=defaultSave();
 function saveKey(){return SAVE_PREFIX+(G.name||'player');}
 function loadSave(){try{const raw=localStorage.getItem(saveKey());
-  if(raw){const d=JSON.parse(raw);S=Object.assign(defaultSave(),d);
-    S.skills=Object.assign(defaultSave().skills,d.skills||{});
-    S.stats=Object.assign(defaultSave().stats,d.stats||{});return true;}
+  if(raw){const d=JSON.parse(raw),base=defaultSave();
+    const baseSkills=base.skills,baseStats=base.stats,basePlaced=base.furniturePlaced;
+    S=Object.assign(base,d);
+    S.skills=Object.assign(baseSkills,d.skills||{});
+    S.stats=Object.assign(baseStats,d.stats||{});
+    S.goalsDone=d.goalsDone||{};
+    S.furnitureInventory=d.furnitureInventory||{};
+    S.furniturePlaced=Array.isArray(d.furniturePlaced)?d.furniturePlaced:basePlaced;
+    S.ingredients=d.ingredients||{};
+    S.dishes=d.dishes||{};
+    if(!['oneroom','ldk','house'].includes(S.homeType))S.homeType='oneroom';
+    if(typeof S.cleanliness!=='number')S.cleanliness=82;
+    if(typeof S.mood!=='number')S.mood=70;
+    return true;}
 }catch(e){}return false;}
-function saveGame(){try{localStorage.setItem(saveKey(),JSON.stringify(S));}catch(e){}}
+function saveGame(){try{
+  const data=Object.assign({},S,{
+    furniturePlaced:S.furniturePlaced.map(({uid,type,x,z,rot})=>({uid,type,x,z,rot}))
+  });
+  localStorage.setItem(saveKey(),JSON.stringify(data));
+}catch(e){}}
 
 /* ---------- global game state ---------- */
 const G={
@@ -313,6 +374,7 @@ const G={
   inCar:false,carSpeed:0,carRy:0,
   carry:null,              // {label,color}
   job:null,                // active shift
+  placement:null,          // furniture placement mode
   weather:'sunny',weatherTimer:0,
   interactTarget:null,     // {label,action,station?}
   busy:false,              // progress/timing overlay open
@@ -375,7 +437,7 @@ function labelSprite(text,scale,bg){
   return sp;
 }
 
-/* ---------- places (16) ---------- */
+/* ---------- places (18) ---------- */
 /* facing: direction the door faces ('S'=+z,'N'=-z,'E'=+x,'W'=-x) */
 const PLACES=[
  {id:'home',      name:'自宅',        x:-33,z:-33,w:11,d:10,h:6, color:0xf3e2c7,roof:0xb5563c,sign:'#8a5a2b',facing:'E'},
@@ -393,7 +455,9 @@ const PLACES=[
  {id:'carshop',   name:'カーショップ',x:17, z:17, w:16,d:12,h:7, color:0xdfe7ee,roof:0x34495e,sign:'#22384f',facing:'W'},
  {id:'station',   name:'駅',          x:38, z:36, w:16,d:10,h:9, color:0xe6ddcb,roof:0x5d6d7e,sign:'#40536b',facing:'N'},
  {id:'park',      name:'公園',        x:36, z:12, w:18,d:15,h:0, color:0x7ec850,roof:0,sign:'#3d8b37',facing:'W',open:true},
- {id:'river',     name:'川の釣り場',  x:12, z:44, w:16,d:4, h:0, color:0x4aa3d8,roof:0,sign:'#1d6fa8',facing:'N',open:true}
+ {id:'river',     name:'川の釣り場',  x:12, z:44, w:16,d:4, h:0, color:0x4aa3d8,roof:0,sign:'#1d6fa8',facing:'N',open:true},
+ {id:'realestate',name:'不動産屋',    x:-48,z:-16,w:11,d:10,h:6, color:0xdcecf7,roof:0x2e75b6,sign:'#1d5fa8',facing:'E'},
+ {id:'furniture', name:'家具屋',      x:-48,z:16, w:11,d:10,h:6, color:0xf3dfc2,roof:0x9a6a35,sign:'#7a5230',facing:'E'}
 ];
 const placeById={};PLACES.forEach(p=>placeById[p.id]=p);
 const townColliders=[];   // {minX,maxX,minZ,maxZ}
@@ -472,10 +536,11 @@ const townGroup=new THREE.Group();scene.add(townGroup);
     }
     const g=new THREE.Group();g.position.set(p.x,0,p.z);townGroup.add(g);
     const body=box(p.w,p.h,p.d,p.color,0,p.h/2,0,g);
-    box(p.w+0.7,0.55,p.d+0.7,p.roof,0,p.h+0.27,0,g);
+    const roofSlab=box(p.w+0.7,0.55,p.d+0.7,p.roof,0,p.h+0.27,0,g);
+    p._group=g;p._body=body;p._roofSlab=roofSlab;
     if(p.id==='home'){ // pitched roof hint
       const roof=new THREE.Mesh(new THREE.ConeGeometry(Math.max(p.w,p.d)*0.72,2.6,4),mat(p.roof));
-      roof.position.y=p.h+1.6;roof.rotation.y=Math.PI/4;roof.castShadow=true;g.add(roof);
+      roof.position.y=p.h+1.6;roof.rotation.y=Math.PI/4;roof.castShadow=true;g.add(roof);p._pitchedRoof=roof;
     }
     // windows
     const winMat=new THREE.MeshLambertMaterial({color:0xbfe0f2,emissive:0x223344});
@@ -500,14 +565,15 @@ const townGroup=new THREE.Group();scene.add(townGroup);
     const so=0.35;
     sign.position.set(local.x+(p.facing==='E'?so:p.facing==='W'?-so:0),p.h-0.4,
                       local.z+(p.facing==='S'?so:p.facing==='N'?-so:0));
-    sign.rotation.y=dp.ry;sign.castShadow=true;g.add(sign);
+    sign.rotation.y=dp.ry;sign.castShadow=true;g.add(sign);p._sign=sign;
     // awning for shops
-    if(['konbini','cafe','restaurant','super','clothes'].includes(p.id)){
+    if(['konbini','cafe','restaurant','super','clothes','realestate','furniture'].includes(p.id)){
       const aw=box(4.6,0.14,1.7,p.roof,local.x+(p.facing==='E'?0.9:p.facing==='W'?-0.9:0),3.1,
                    local.z+(p.facing==='S'?0.9:p.facing==='N'?-0.9:0),g);
       aw.rotation.y=dp.ry;
     }
     addCollider(p.x,p.z,p.w+0.4,p.d+0.4);
+    p._collider=townColliders[townColliders.length-1];
   });
   // trees & lamps along roads
   for(let i=0;i<26;i++){
@@ -665,7 +731,7 @@ const npcs=[];
   const routes=[
     [[-46,-6],[46,-6],[46,6],[-46,6]],
     [[-6,-46],[-6,46],[6,46],[6,-46]],
-    [[-46,-25],[45,-25],[45,26],[-46,26]],
+    [[-41,-25],[45,-25],[45,26],[-41,26]],
     [[-25,-46],[-25,43],[26,43],[26,-46]]
   ];
   for(let i=0;i<14;i++){
@@ -810,15 +876,79 @@ const interiors={};
 function st(id,label,x,z,kind,color,w,d){
   return{id,label,x,z,kind:kind||'counter',color:color||0xcbb490,w:w||2.2,d:d||1.1};
 }
+/* ---------- home life data ---------- */
+const HOME_TYPES={
+ oneroom:{id:'oneroom',name:'ワンルーム',rent:35000,buyPrice:0,moveFee:10000,W:15,D:12,
+   capacity:14,baseComfort:8,desc:'今の住まい。キッチンとユニットバス付き。',exteriorH:6,exteriorColor:0xf3e2c7},
+ ldk:{id:'ldk',name:'1LDKマンション',rent:65000,buyPrice:0,moveFee:30000,W:20,D:15,
+   capacity:24,baseComfort:18,desc:'リビングと寝室が分かれた広い部屋。家具もたくさん置ける。',exteriorH:11,exteriorColor:0xdfe9f2},
+ house:{id:'house',name:'一戸建て',rent:120000,buyPrice:3000000,moveFee:80000,W:26,D:18,
+   capacity:38,baseComfort:30,desc:'3つの空間がある大きな家。賃貸でも購入でもOK。購入後は家賃なし。',exteriorH:7.5,exteriorColor:0xf7ead1}
+};
+const FURNITURE={
+ bed:{name:'ベッド',icon:'🛏️',price:45000,w:2.4,d:3.4,comfort:9,kind:'bed',color:0x7fb3d8,desc:'睡眠の回復量アップ'},
+ table:{name:'ダイニングテーブル',icon:'🍽️',price:28000,w:2.6,d:1.6,comfort:6,kind:'table',color:0xb08954,desc:'作った料理を食べられる'},
+ chair:{name:'椅子',icon:'🪑',price:8000,w:0.9,d:0.9,comfort:2,kind:'chair',color:0x9a7b55,desc:'座って休める'},
+ sofa:{name:'ソファ',icon:'🛋️',price:68000,w:3.2,d:1.4,comfort:10,kind:'sofa',color:0x8aa87a,desc:'くつろいで体力回復'},
+ tv:{name:'テレビ',icon:'📺',price:75000,w:2.2,d:0.7,comfort:9,kind:'machine',color:0x2b2f36,desc:'見てリラックス'},
+ fridge:{name:'冷蔵庫',icon:'🧊',price:85000,w:1.6,d:1.2,comfort:7,kind:'fridge',color:0xe8ecef,desc:'食材の保存上限アップ'},
+ kitchen:{name:'システムキッチン',icon:'🍳',price:160000,w:3.2,d:1.2,comfort:12,kind:'kitchen',color:0xd8e2ea,desc:'料理の満腹効果アップ'},
+ desk:{name:'勉強机',icon:'🖥️',price:42000,w:2.4,d:1.2,comfort:6,kind:'desk',color:0x8a97a5,desc:'勉強・読書ができる'},
+ bookshelf:{name:'本棚',icon:'📚',price:38000,w:2.4,d:0.9,comfort:7,kind:'shelf',color:0x8a6b45,desc:'家で読書できる'},
+ plant:{name:'観葉植物',icon:'🪴',price:9000,w:1,d:1,comfort:5,kind:'plant',color:0x4e9e45,desc:'水やりで気分アップ'},
+ rug:{name:'ラグ',icon:'🧶',price:18000,w:3.4,d:2.4,comfort:6,kind:'rug',color:0xc96f6f,desc:'部屋があたたかい雰囲気に',noCollide:true},
+ lamp:{name:'フロアランプ',icon:'💡',price:12000,w:0.8,d:0.8,comfort:4,kind:'lamp',color:0xf2c94c,desc:'夜の部屋が明るくなる'},
+ bath:{name:'大きなお風呂',icon:'🛁',price:140000,w:2.6,d:1.8,comfort:12,kind:'bath',color:0xbfe0f2,desc:'入浴の回復量アップ'},
+ washer:{name:'洗濯機',icon:'🧺',price:65000,w:1.2,d:1.2,comfort:7,kind:'washer',color:0xe8f0f4,desc:'洗濯で清潔度アップ'},
+ dresser:{name:'チェスト',icon:'🗄️',price:48000,w:2.4,d:1,comfort:6,kind:'dresser',color:0xa87c50,desc:'収納で部屋がすっきり'},
+ kotatsu:{name:'こたつ',icon:'🍊',price:52000,w:2.2,d:2.2,comfort:10,kind:'kotatsu',color:0xb5563c,desc:'入ってのんびり回復'}
+};
+const INGREDIENTS={
+ rice:{name:'米',icon:'🍚',price:180},veg:{name:'野菜セット',icon:'🥦',price:220},
+ meat:{name:'肉',icon:'🥩',price:350},fish:{name:'魚',icon:'🐟',price:380},
+ egg:{name:'卵',icon:'🥚',price:180},milk:{name:'牛乳',icon:'🥛',price:180},
+ pasta:{name:'パスタ',icon:'🍝',price:220},cheese:{name:'チーズ',icon:'🧀',price:260},
+ tofu:{name:'豆腐',icon:'⬜',price:140},miso:{name:'味噌',icon:'🍲',price:160},
+ curry:{name:'カレールー',icon:'🍛',price:240},bread:{name:'パン',icon:'🍞',price:160}
+};
+const RECIPES=[
+ {id:'grilledFish',name:'焼き魚定食',icon:'🐟',reqLv:1,need:{fish:1,miso:1,rice:1},hunger:62,energy:8,mood:8,minutes:35},
+ {id:'tofuSoup',name:'豆腐と野菜の味噌汁',icon:'🍲',reqLv:1,need:{tofu:1,veg:1,miso:1},hunger:42,energy:10,mood:6,minutes:25},
+ {id:'curry',name:'カレーライス',icon:'🍛',reqLv:1,need:{rice:1,meat:1,veg:1,curry:1},hunger:74,energy:6,mood:10,minutes:45},
+ {id:'omelette',name:'オムライス',icon:'🍳',reqLv:2,need:{egg:1,rice:1,veg:1},hunger:66,energy:8,mood:10,minutes:35},
+ {id:'salad',name:'卵とチーズのサラダ',icon:'🥗',reqLv:2,need:{veg:1,egg:1,cheese:1},hunger:40,energy:14,mood:8,minutes:20},
+ {id:'pasta',name:'野菜チーズパスタ',icon:'🍝',reqLv:3,need:{pasta:1,cheese:1,veg:1},hunger:68,energy:8,mood:10,minutes:35},
+ {id:'hamburg',name:'ハンバーグ定食',icon:'🍽️',reqLv:4,need:{meat:1,egg:1,veg:1,rice:1},hunger:80,energy:10,mood:14,minutes:50},
+ {id:'creamPasta',name:'クリームパスタ',icon:'🍝',reqLv:5,need:{pasta:1,milk:1,cheese:1,meat:1},hunger:82,energy:12,mood:16,minutes:50}
+];
+function homeInteriorDef(type){
+  const h=HOME_TYPES[type]||HOME_TYPES.oneroom;
+  if(type==='ldk')return{W:h.W,D:h.D,floor:0xdcc39e,wall:0xf6ead6,
+    partitions:[{x:2.8,z:-4.75,w:0.3,d:5.5},{x:2.8,z:4.75,w:0.3,d:5.5}],
+    stations:[
+      st('kitchen','キッチン',-7,-6.2,'kitchen',0xd8e2ea,3.6,1.2),
+      st('sink','洗面・掃除用品',-2.2,-6.2,'counter',0xcfe0ea,2.4,1.1),
+      st('bath','お風呂',8,-5.8,'bath',0xbfe0f2,2.8,1.9),
+      st('decorate','模様替え',-8.2,6.2,'none',0xffffff,1.4,1.4)]};
+  if(type==='house')return{W:h.W,D:h.D,floor:0xd8ba8e,wall:0xf8ecd8,
+    partitions:[
+      {x:-4,z:-5.5,w:0.3,d:7},{x:-4,z:5,w:0.3,d:8},
+      {x:5,z:-5,w:0.3,d:8},{x:5,z:5.5,w:0.3,d:7}],
+    stations:[
+      st('kitchen','キッチン',-9,-7.2,'kitchen',0xd8e2ea,4,1.2),
+      st('sink','洗面・掃除用品',-5.9,-7.2,'counter',0xcfe0ea,1.8,1.1),
+      st('bath','お風呂',10,-7,'bath',0xbfe0f2,3.2,2),
+      st('decorate','模様替え',-11.2,7.2,'none',0xffffff,1.4,1.4)]};
+  return{W:h.W,D:h.D,floor:0xd9b98a,wall:0xf3e6cf,partitions:[],stations:[
+    st('kitchen','キッチン',-5.2,-4.9,'kitchen',0xd8e2ea,3.4,1.2),
+    st('sink','洗面・掃除用品',-0.8,-5,'counter',0xcfe0ea,2.2,1.1),
+    st('bath','ユニットバス',5.7,-4.7,'bath',0xbfe0f2,2.4,1.8),
+    st('decorate','模様替え',-6.2,4.7,'none',0xffffff,1.4,1.4)]};
+}
 /* station layouts in local coords; room W x D, entrance at south (+z) center,
    kitchen/back area at north (-z) */
 const INTERIOR_DEFS={
- home:{W:15,D:12,floor:0xd9b98a,wall:0xf3e6cf,stations:[
-   st('bed','ベッド',-5,-3.8,'bed',0x7fb3d8,2.4,3.4),
-   st('fridge','冷蔵庫',5.6,-4.6,'fridge',0xe8ecef,1.6,1.2),
-   st('table','テーブル',0.5,-0.5,'table',0xb08954,2.6,1.6),
-   st('tv','テレビ',5.8,1.5,'machine',0x2b2f36,2.2,0.7),
-   st('sofa','ソファ',-4.5,2.8,'sofa',0x8aa87a,3.2,1.4)]},
+ home:homeInteriorDef('oneroom'),
  restaurant:{W:22,D:16,floor:0xe3c298,wall:0xf7ead2,customers:5,stations:[
    st('board','注文票ボード',-8.6,-6.4,'board',0xfff6dd,2.4,0.6),
    st('fridge','冷蔵庫',-5.2,-6.6,'fridge',0xdfe6ea,2.2,1.3),
@@ -929,7 +1059,22 @@ const INTERIOR_DEFS={
    st('ticket','券売機',-0.5,-5.4,'machine',0x3f7fbf,2.2,1),
    st('bench','ベンチ',3.5,0.5,'sofa',0x9a7b55,4.4,1.2),
    st('kiosk','売店',8,-4.6,'counter',0xd9a45b,3,1.4),
-   st('board','時刻表',-8.6,2.5,'board',0xfff6dd,2.6,0.5)]}
+   st('board','時刻表',-8.6,2.5,'board',0xfff6dd,2.6,0.5)]},
+ realestate:{W:18,D:13,floor:0xd8e4ee,wall:0xf2f7fc,customers:1,stations:[
+   st('counter','受付カウンター',-4.5,-4.8,'counter',0x8fb6d8,4.2,1.2),
+   st('board','物件情報ボード',2.5,-5.2,'board',0xfff6dd,4.4,0.6),
+   st('sofa','相談ソファ',-4,1.2,'sofa',0x7fb3d8,3.4,1.4),
+   st('table','相談テーブル',0.8,1.2,'table',0xb08954,2.6,1.6),
+   st('shelf','資料棚',6.8,2.8,'shelf',0x8a97a5,3,1)]},
+ furniture:{W:22,D:15,floor:0xe2cda8,wall:0xf8efdc,customers:2,stations:[
+   st('counter','レジカウンター',-8,-5.6,'counter',0xb08954,3.6,1.2),
+   st('catalog','家具カタログ',-3.8,-6,'board',0xfff6dd,3,0.6),
+   st('displayBed','展示ベッド',3,-4.8,'bed',0x7fb3d8,2.4,3.4),
+   st('displaySofa','展示ソファ',7.8,-4.8,'sofa',0x8aa87a,3.2,1.4),
+   st('displayTable','展示テーブル',-6,0.8,'table',0xb08954,2.6,1.6),
+   st('displayShelf','展示本棚',-1,0.8,'shelf',0x8a6b45,2.6,1),
+   st('displayPlant','観葉植物コーナー',4,1,'plant',0x4e9e45,1.2,1.2),
+   st('displayLamp','照明コーナー',8,1,'lamp',0xf2c94c,1,1)]}
 };
 function buildStationMesh(s,parent){
   const g=new THREE.Group();g.position.set(s.x,0,s.z);parent.add(g);
@@ -1010,15 +1155,69 @@ function buildStationMesh(s,parent){
     pot.position.y=0.3;pot.castShadow=true;g.add(pot);
     const leaf=new THREE.Mesh(new THREE.SphereGeometry(0.62,12,10),mat(0x4e9e45));
     leaf.position.y=1.25;leaf.castShadow=true;g.add(leaf);
+  }else if(s.kind==='chair'){
+    box(w,0.1,d,s.color,0,0.5,0,g);
+    box(w,0.75,0.1,s.color,0,0.9,-d/2+0.05,g);
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sz])=>
+      box(0.08,0.5,0.08,0x6b5233,sx*(w/2-0.1),0.25,sz*(d/2-0.1),g));
+  }else if(s.kind==='rug'){
+    const rug=new THREE.Mesh(new THREE.PlaneGeometry(w,d),mat(s.color));
+    rug.rotation.x=-Math.PI/2;rug.position.y=0.045;rug.receiveShadow=true;g.add(rug);
+    const inner=new THREE.Mesh(new THREE.PlaneGeometry(w-0.55,d-0.55),mat(0xf3dfc2));
+    inner.rotation.x=-Math.PI/2;inner.position.y=0.055;inner.receiveShadow=true;g.add(inner);
+  }else if(s.kind==='lamp'){
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.36,0.1,14),mat(0x6b7680));
+    base.position.y=0.05;g.add(base);
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,1.45,8),mat(0x6b7680));
+    pole.position.y=0.82;g.add(pole);
+    const shade=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.46,0.55,14),
+      new THREE.MeshLambertMaterial({color:s.color,emissive:0x664d00}));
+    shade.position.y=1.72;shade.castShadow=true;g.add(shade);
+  }else if(s.kind==='bath'){
+    box(w,0.72,d,0xf7fbfd,0,0.36,0,g);
+    box(w-0.32,0.16,d-0.32,0x7fc8e8,0,0.72,0,g);
+    box(0.12,0.85,0.12,0x9aa4ae,-w/2+0.28,1.05,-d/2+0.28,g);
+    box(0.55,0.1,0.12,0x9aa4ae,-w/2+0.5,1.46,-d/2+0.28,g);
+  }else if(s.kind==='washer'){
+    box(w,1.15,d,s.color,0,0.58,0,g);
+    const door=new THREE.Mesh(new THREE.CylinderGeometry(0.36,0.36,0.07,20),mat(0x9fd4ee));
+    door.rotation.x=Math.PI/2;door.position.set(0,0.58,d/2+0.03);g.add(door);
+    box(w*0.62,0.12,0.05,0x54677a,0,1.02,d/2+0.04,g);
+  }else if(s.kind==='dresser'){
+    box(w,1.25,d,s.color,0,0.63,0,g);
+    for(let i=0;i<3;i++){
+      box(w-0.22,0.04,0.04,0x7a5230,0,0.38+i*0.36,d/2+0.03,g);
+      box(0.34,0.06,0.06,0xf5efe2,0,0.52+i*0.36,d/2+0.06,g);
+    }
+  }else if(s.kind==='kotatsu'){
+    box(w,0.16,d,0xd96f4e,0,0.48,0,g);
+    box(w-0.35,0.1,d-0.35,s.color,0,0.61,0,g);
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sz])=>
+      box(0.12,0.48,0.12,0x6b5233,sx*(w/2-0.22),0.24,sz*(d/2-0.22),g));
+    const mikan=new THREE.Mesh(new THREE.SphereGeometry(0.13,10,8),mat(0xf28c28));
+    mikan.position.set(0.35,0.76,0.2);g.add(mikan);
+  }else if(s.kind==='kitchen'){
+    box(w,0.92,d,s.color,0,0.46,0,g);
+    box(w+0.12,0.09,d+0.12,0xf7fbfd,0,0.97,0,g);
+    box(w*0.38,0.07,d*0.62,0x9fb6c4,-w/4,1.03,0,g); // sink
+    [-0.18,0.18].forEach(off=>{
+      const burner=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.25,0.05,16),mat(0x22242a));
+      burner.position.set(w/4+off*w,1.04,0);g.add(burner);
+    });
+    const pot=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.27,0.28,16),mat(0xb9c4cc));
+    pot.position.set(w/4,1.18,0);pot.castShadow=true;g.add(pot);
   }
   const lab=labelSprite(s.label,0.72,'rgba(20,32,48,0.66)');
   lab.position.y=(s.kind==='shelf'||s.kind==='fridge')?2.62:2.15;
   g.add(lab);
   return g;
 }
-function buildInterior(place,idx){
-  const def=INTERIOR_DEFS[place.id];
+function buildInterior(place,idx,defOverride){
+  const def=defOverride||INTERIOR_DEFS[place.id];
   if(!def)return null;
+  if(interiors[place.id]&&interiors[place.id].group){
+    scene.remove(interiors[place.id].group);
+  }
   const ox=320+idx*90,oz=0,W=def.W,D=def.D;
   const g=new THREE.Group();g.position.set(ox,0,oz);scene.add(g);
   const floor=new THREE.Mesh(new THREE.PlaneGeometry(W,D),mat(def.floor));
@@ -1040,6 +1239,10 @@ function buildInterior(place,idx){
   wall(segW,wt,-(doorGap/2+segW/2),D/2+wt/2);   // south with door gap
   wall(segW,wt,(doorGap/2+segW/2),D/2+wt/2);
   box(doorGap,0.5,wt,def.wall,0,wallH-0.25,D/2+wt/2,g); // lintel
+  (def.partitions||[]).forEach(part=>{
+    const m=new THREE.Mesh(new THREE.BoxGeometry(part.w,wallH,part.d),wallMat);
+    m.position.set(part.x,wallH/2,part.z);m.castShadow=true;m.receiveShadow=true;g.add(m);
+  });
   // door frame + EXIT sign
   box(0.18,3.1,0.4,0x6b5233,-doorGap/2,1.55,D/2,g);
   box(0.18,3.1,0.4,0x6b5233,doorGap/2,1.55,D/2,g);
@@ -1068,6 +1271,7 @@ function buildInterior(place,idx){
   addCollider(ox+W/2+wt/2,oz,wt+0.5,D+1,colliders);
   addCollider(ox-(doorGap/2+segW/2),oz+D/2+wt/2,segW,wt+0.5,colliders);
   addCollider(ox+(doorGap/2+segW/2),oz+D/2+wt/2,segW,wt+0.5,colliders);
+  (def.partitions||[]).forEach(part=>addCollider(ox+part.x,oz+part.z,part.w+0.18,part.d+0.18,colliders));
   const stations={};
   def.stations.forEach(s=>{
     if(s.kind!=='none')buildStationMesh(s,g);
@@ -1100,14 +1304,16 @@ function buildInterior(place,idx){
       npcMeshes.push(npc);
     });
   }
-  if(['restaurant','cafe','konbini','super'].includes(place.id)){
+  if(['restaurant','cafe','konbini','super','realestate','furniture'].includes(place.id)){
     const staff=makeAvatar(0xffffff,null,false);
     staff.userData.cap.visible=true;
     const anchor=stations.counter||stations.register;
     staff.position.set(anchor?anchor.wx+3:ox,0,(anchor?anchor.wz:oz)-1.6);
     staff.rotation.y=0;npcMeshes.push(staff);
   }
-  const inter={place,def,ox,oz,W,D,group:g,stations,colliders,npcMeshes,
+  const furnitureGroup=new THREE.Group();g.add(furnitureGroup);
+  const inter={place,def,ox,oz,W,D,group:g,stations,colliders,baseColliders:colliders.slice(),
+               furnitureGroup,npcMeshes,
                spawn:{x:ox,z:oz+D/2-1.7},exitPoint:{x:ox,z:oz+D/2-0.9}};
   interiors[place.id]=inter;
   return inter;
@@ -1142,8 +1348,550 @@ function exitPlace(){
   beep(520,.09);
 }
 /* ============================================================
-   UI helpers
+   Home life: housing, decoration, cooking, everyday actions
    ============================================================ */
+function currentHome(){return HOME_TYPES[S.homeType]||HOME_TYPES.oneroom;}
+function homeRent(){return S.homeOwned?0:currentHome().rent;}
+function placedFurniture(type){return S.furniturePlaced.filter(f=>f.type===type);}
+function hasPlacedFurniture(type){return placedFurniture(type).length>0;}
+function comfortScore(){
+  const sum=S.furniturePlaced.reduce((a,f)=>a+((FURNITURE[f.type]||{}).comfort||0),0);
+  return clamp(Math.round(currentHome().baseComfort+sum),0,100);
+}
+function ingredientCount(){return Object.values(S.ingredients).reduce((a,n)=>a+(n||0),0);}
+function ingredientCapacity(){
+  return Math.min(96,18+placedFurniture('fridge').length*24);
+}
+function dishCount(){return Object.values(S.dishes).reduce((a,n)=>a+(n||0),0);}
+function updateHomeExterior(){
+  const p=placeById.home,h=currentHome();
+  if(!p||!p._body)return;
+  const sy=h.exteriorH/p.h;
+  p._body.scale.y=sy;p._body.position.y=h.exteriorH/2;
+  p._body.material.color.setHex(h.exteriorColor);
+  if(p._roofSlab)p._roofSlab.position.y=h.exteriorH+0.27;
+  if(p._sign)p._sign.position.y=h.exteriorH-0.4;
+  if(p._pitchedRoof){
+    p._pitchedRoof.visible=S.homeType!=='ldk';
+    p._pitchedRoof.position.y=h.exteriorH+1.6;
+    p._pitchedRoof.scale.setScalar(S.homeType==='house'?1.12:1);
+  }
+}
+function rebuildHomeInterior(){
+  const place=placeById.home;
+  const idx=PLACES.indexOf(place);
+  buildInterior(place,idx,homeInteriorDef(S.homeType));
+  refreshPlacedFurniture();
+  updateHomeExterior();
+}
+function furnitureFootprint(type,rot){
+  const f=FURNITURE[type];if(!f)return{w:1,d:1};
+  const quarter=Math.abs(Math.round((rot||0)/(Math.PI/2)))%2===1;
+  return quarter?{w:f.d,d:f.w}:{w:f.w,d:f.d};
+}
+function rectsOverlap(a,b){
+  return Math.abs(a.x-b.x)<(a.w+b.w)/2&&Math.abs(a.z-b.z)<(a.d+b.d)/2;
+}
+function furniturePlacementValid(type,x,z,rot,ignoreUid){
+  const inter=interiors.home;if(!inter||!FURNITURE[type])return false;
+  const fp=furnitureFootprint(type,rot);
+  const rect={x,z,w:fp.w,d:fp.d};
+  if(Math.abs(x)+fp.w/2>inter.W/2-0.22||Math.abs(z)+fp.d/2>inter.D/2-0.22)return false;
+  if(type!=='rug'){
+    // keep the entrance / spawn clear
+    if(rectsOverlap(rect,{x:0,z:inter.D/2-1.15,w:3.1,d:2.5}))return false;
+    for(const s of Object.values(inter.stations)){
+      if(s.id==='decorate')continue;
+      if(rectsOverlap(rect,{x:s.x,z:s.z,w:s.w+0.14,d:s.d+0.14}))return false;
+    }
+    for(const part of (inter.def.partitions||[])){
+      if(rectsOverlap(rect,{x:part.x,z:part.z,w:part.w+0.14,d:part.d+0.14}))return false;
+    }
+    for(const f of S.furniturePlaced){
+      if(f.uid===ignoreUid||f.type==='rug')continue;
+      const ofp=furnitureFootprint(f.type,f.rot);
+      if(rectsOverlap(rect,{x:f.x,z:f.z,w:ofp.w+0.08,d:ofp.d+0.08}))return false;
+    }
+    if(G.scene==='home'){
+      const px=G.pos.x-inter.ox,pz=G.pos.z-inter.oz;
+      if(Math.abs(px-x)<fp.w/2+0.42&&Math.abs(pz-z)<fp.d/2+0.42)return false;
+    }
+  }
+  return true;
+}
+function buildFurnitureMesh(type,parent){
+  const f=FURNITURE[type];
+  const g=buildStationMesh({id:type,label:f.name,x:0,z:0,kind:f.kind,color:f.color,w:f.w,d:f.d},parent);
+  g.children.filter(c=>c.isSprite).forEach(c=>g.remove(c));
+  return g;
+}
+function refreshPlacedFurniture(){
+  const inter=interiors.home;if(!inter)return;
+  while(inter.furnitureGroup.children.length)
+    inter.furnitureGroup.remove(inter.furnitureGroup.children[0]);
+  const cols=inter.baseColliders.slice();
+  S.furniturePlaced.forEach(item=>{
+    if(!FURNITURE[item.type])return;
+    const mesh=buildFurnitureMesh(item.type,inter.furnitureGroup);
+    mesh.position.set(item.x,0,item.z);
+    mesh.rotation.y=item.rot||0;
+    if(!FURNITURE[item.type].noCollide){
+      const fp=furnitureFootprint(item.type,item.rot);
+      addCollider(inter.ox+item.x,inter.oz+item.z,fp.w+0.12,fp.d+0.12,cols);
+    }
+  });
+  inter.colliders=cols;
+}
+function autoArrangeFurnitureAfterMove(){
+  const home=currentHome();
+  const kept=[],pending=[];
+  S.furniturePlaced.forEach(item=>{
+    if(kept.length>=home.capacity){pending.push(item);return;}
+    // validate against kept items only
+    const all=S.furniturePlaced;S.furniturePlaced=kept;
+    const ok=furniturePlacementValid(item.type,item.x,item.z,item.rot,item.uid);
+    S.furniturePlaced=all;
+    if(ok)kept.push(item);else pending.push(item);
+  });
+  S.furniturePlaced=kept;
+  let stored=0;
+  pending.forEach(item=>{
+    let placed=false;
+    if(S.furniturePlaced.length<home.capacity){
+      const inter=interiors.home;
+      outer:
+      for(let z=-inter.D/2+1.4;z<=inter.D/2-1.4;z+=1){
+        for(let x=-inter.W/2+1.4;x<=inter.W/2-1.4;x+=1){
+          for(const rot of [0,Math.PI/2]){
+            if(furniturePlacementValid(item.type,x,z,rot,item.uid)){
+              item.x=x;item.z=z;item.rot=rot;
+              S.furniturePlaced.push(item);placed=true;break outer;
+            }
+          }
+        }
+      }
+    }
+    if(!placed){
+      S.furnitureInventory[item.type]=(S.furnitureInventory[item.type]||0)+1;
+      stored++;
+    }
+  });
+  refreshPlacedFurniture();
+  return stored;
+}
+function moveHome(type,buy){
+  const home=HOME_TYPES[type];if(!home)return;
+  const same=S.homeType===type;
+  if(same&&!buy){toast('今住んでいる家だよ');return;}
+  if(same&&buy&&S.homeOwned){toast('すでに購入済みだよ');return;}
+  const cost=(same?0:home.moveFee)+(buy?home.buyPrice:home.rent);
+  if(!spend(cost))return;
+  S.homeType=type;S.homeOwned=!!buy;S.lastRentDay=S.day;
+  S.cleanliness=clamp(S.cleanliness+28,0,100);
+  S.mood=clamp(S.mood+10,0,100);
+  rebuildHomeInterior();
+  if(G.scene==='home'){
+    const inter=interiors.home;
+    G.pos.set(inter.spawn.x,0,inter.spawn.z);G.ry=Math.PI;G.camYaw=0;
+  }
+  const stored=autoArrangeFurnitureAfterMove();
+  saveGame();updateHUD();checkGoals();sfx.good();
+  toast(buy?'🏠 '+home.name+'を購入した！家賃はもうかからない':
+    '🏠 '+home.name+'へ引っ越した！家賃は7日ごとに '+yen(home.rent),4600);
+  if(stored>0)setTimeout(()=>toast('📦 置ききれない家具 '+stored+'点を収納に戻したよ'),900);
+}
+function realEstateMenu(){
+  const items=Object.values(HOME_TYPES).map(h=>{
+    const current=S.homeType===h.id;
+    const status=current?(S.homeOwned?'購入済み・居住中':'居住中'):'';
+    const list=[];
+    if(!current||!S.homeOwned){
+      if(!(current&&S.homeOwned))list.push({
+        label:(current?'🏠 ':'🔑 ')+h.name+(current?'に住み続ける':'へ引っ越す'),
+        price:current?0:h.moveFee+h.rent,
+        sub:h.desc+' ／ 家賃 '+yen(h.rent)+'/7日 ／ 家具 '+h.capacity+'点まで'+(status?' ／ '+status:''),
+        disabled:current,
+        fn:()=>confirmPanel('引っ越しの確認',
+          h.name+'へ引っ越します。<br>初期費用 '+yen(current?0:h.moveFee+h.rent)+
+          '（引っ越し代＋最初の家賃）<br>次回家賃は7日後です。家具は自動で運び、置ききれない分は収納に戻ります。'+
+          (S.homeOwned&&!current?'<br><b>購入した一戸建ては手放します（売却金はありません）。</b>':''),
+          '引っ越す',()=>moveHome(h.id,false))
+      });
+    }
+    if(h.buyPrice&&!(current&&S.homeOwned))list.push({
+      label:'🏡 '+h.name+'を購入する',price:(current?0:h.moveFee)+h.buyPrice,
+      sub:'購入後は家賃なし ／ 家具 '+h.capacity+'点まで',
+      fn:()=>confirmPanel('購入の確認',
+        h.name+'を '+yen((current?0:h.moveFee)+h.buyPrice)+' で購入します。購入後は家賃がかかりません。',
+        '購入する',()=>moveHome(h.id,true))
+    });
+    return list;
+  }).flat();
+  items.push({label:'🚶 店内を見て回る',fn:closePanel});
+  menuPanel('🏠 不動産屋','現在の住まい：'+currentHome().name+(S.homeOwned?'（購入済み）':'')+
+    ' ／ 家賃 '+(homeRent()?yen(homeRent())+'/7日':'なし')+'<br>所持金 '+yen(S.money),items);
+}
+function furnitureShopMenu(){
+  const items=Object.entries(FURNITURE).map(([type,f])=>{
+    const owned=(S.furnitureInventory[type]||0)+placedFurniture(type).length;
+    return{label:f.icon+' '+f.name,price:f.price,
+      sub:f.desc+' ／ 快適度 +'+f.comfort+' ／ 所有 '+owned+'点',
+      fn:()=>{
+        if(!spend(f.price))return;
+        S.furnitureInventory[type]=(S.furnitureInventory[type]||0)+1;
+        S.stats.furnitureBought++;
+        saveGame();checkGoals();sfx.coin();
+        toast(f.icon+' '+f.name+'を買った！自宅で模様替えから置けるよ');
+        furnitureShopMenu();
+      }};
+  });
+  items.push({label:'🚶 店内を見て回る',fn:closePanel});
+  menuPanel('🛋️ 家具屋','所持金 '+yen(S.money)+' ／ 自宅の快適度 '+comfortScore()+
+    '<br>買った家具は自宅の「模様替え」で配置できます。',items);
+}
+function homePanel(){
+  const atHome=G.scene==='home';
+  const items=[];
+  if(atHome){
+    items.push({label:'🛋️ 模様替え（家具を置く・動かす）',
+      sub:'配置 '+S.furniturePlaced.length+'/'+currentHome().capacity+'点 ／ 快適度 '+comfortScore(),
+      fn:decoratePanel});
+    items.push({label:'🍳 料理する',sub:'料理Lv'+skillLv(S.skills.cook)+' ／ 食材 '+ingredientCount()+'/'+ingredientCapacity(),
+      fn:()=>recipeMenu()});
+    items.push({label:'🍽️ 作った料理を食べる',sub:'保存中の料理 '+dishCount()+'品',fn:eatDishMenu});
+    items.push({label:'🧹 掃除する',sub:'清潔度 '+Math.round(S.cleanliness)+' ／ 体力-6・45分',fn:cleanHome});
+    items.push({label:'🧺 洗濯する',sub:hasPlacedFurniture('washer')?'洗濯機で清潔度アップ':'洗面所でも洗える',fn:laundryAction});
+    items.push({label:'🛁 お風呂に入る',sub:'体力と気分を回復',fn:()=>bathAction(hasPlacedFurniture('bath'))});
+  }else{
+    items.push({label:'🏠 自宅へ行くと模様替え・料理ができる',sub:'街の西側の「自宅」へ',fn:closePanel});
+  }
+  items.push({label:'🔑 引っ越し・家を買う',sub:'不動産屋（街の西側）で相談できる',fn:()=>{
+    if(G.scene==='realestate')realEstateMenu();
+    else{closePanel();toast('🏠 不動産屋は街の西側にあるよ');}}});
+  items.push({label:'🛋️ 家具を買う',sub:'家具屋（街の西側）で買える',fn:()=>{
+    if(G.scene==='furniture')furnitureShopMenu();
+    else{closePanel();toast('🛋️ 家具屋は街の西側にあるよ');}}});
+  showPanel('<h2>🏠 住まい</h2><div class="homeStats">'+
+    '<div>住まい<b>'+currentHome().name+(S.homeOwned?'（購入）':'')+'</b></div>'+
+    '<div>家賃<b>'+(homeRent()?yen(homeRent())+' / 7日':'なし')+'</b></div>'+
+    '<div>快適度<b>'+comfortScore()+' / 100</b></div>'+
+    '<div>清潔度<b>'+Math.round(S.cleanliness)+' / 100</b></div>'+
+    '<div>気分<b>'+Math.round(S.mood)+' / 100</b></div>'+
+    '<div>食材<b>'+ingredientCount()+' / '+ingredientCapacity()+'</b></div></div>'+
+    '<div id="menuItems"></div><button class="grayBtn" id="panelClose">閉じる</button>');
+  const wrap=$('menuItems');
+  items.forEach(it=>{
+    const b=document.createElement('button');b.className='menuBtn';
+    b.innerHTML=it.label+(it.sub?'<small>'+it.sub+'</small>':'');
+    b.onclick=()=>{beep(740,.06);it.fn&&it.fn();};
+    wrap.appendChild(b);
+  });
+  $('panelClose').onclick=closePanel;
+}
+function decoratePanel(){
+  if(G.scene!=='home'){toast('模様替えは自宅でできるよ');return;}
+  const items=[];
+  Object.entries(S.furnitureInventory).forEach(([type,count])=>{
+    if(!count||!FURNITURE[type])return;
+    const f=FURNITURE[type];
+    items.push({label:f.icon+' '+f.name+'を置く（収納 '+count+'点）',
+      sub:'快適度 +'+f.comfort+' ／ 配置 '+S.furniturePlaced.length+'/'+currentHome().capacity,
+      disabled:S.furniturePlaced.length>=currentHome().capacity,
+      fn:()=>startPlacement(type,null)});
+  });
+  S.furniturePlaced.forEach(item=>{
+    const f=FURNITURE[item.type];if(!f)return;
+    items.push({label:f.icon+' '+f.name+'（配置中）',
+      sub:'タップで使う・移動・収納',
+      fn:()=>furnitureActionMenu(item)});
+  });
+  if(!items.length)items.push({label:'家具がまだない',sub:'家具屋で買ってみよう',fn:closePanel});
+  menuPanel('🛋️ 模様替え','快適度 '+comfortScore()+' ／ 配置 '+
+    S.furniturePlaced.length+'/'+currentHome().capacity+'点<br>'+
+    '置く家具を選ぶと、下のバーで位置を調整できます。',items);
+}
+function furnitureActionMenu(item){
+  const f=FURNITURE[item.type];if(!f)return;
+  menuPanel(f.icon+' '+f.name,f.desc+' ／ 快適度 +'+f.comfort,[
+    {label:'▶ 使う',fn:()=>useFurniture(item)},
+    {label:'↔ 移動する',fn:()=>startPlacement(item.type,item)},
+    {label:'📦 収納にしまう',fn:()=>storeFurniture(item)},
+    {label:'↩ 模様替えに戻る',fn:decoratePanel}
+  ]);
+}
+function storeFurniture(item){
+  const i=S.furniturePlaced.findIndex(f=>f.uid===item.uid);
+  if(i<0)return;
+  S.furniturePlaced.splice(i,1);
+  S.furnitureInventory[item.type]=(S.furnitureInventory[item.type]||0)+1;
+  refreshPlacedFurniture();saveGame();updateHUD();sfx.ok();
+  toast('📦 '+FURNITURE[item.type].name+'を収納にしまった');
+  decoratePanel();
+}
+function startPlacement(type,existing){
+  if(G.scene!=='home'||G.job){toast('配置は自宅で、仕事中以外にできるよ');return;}
+  if(!existing&&S.furniturePlaced.length>=currentHome().capacity){
+    toast('これ以上家具を置けない（'+currentHome().capacity+'点まで）');return;
+  }
+  closePanel();cancelPlacement(true);
+  const inter=interiors.home;
+  let x,z,rot;
+  if(existing){x=existing.x;z=existing.z;rot=existing.rot||0;}
+  else{
+    const px=G.pos.x-inter.ox,pz=G.pos.z-inter.oz;
+    x=Math.round((px+Math.sin(G.ry)*2)*2)/2;
+    z=Math.round((pz+Math.cos(G.ry)*2)*2)/2;
+    rot=0;
+  }
+  const ghost=buildFurnitureMesh(type,inter.group);
+  ghost.traverse(o=>{
+    if(o.material){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=0.62;o.material.depthWrite=false;}
+  });
+  const fp=furnitureFootprint(type,rot);
+  const outline=new THREE.Mesh(new THREE.PlaneGeometry(fp.w+0.18,fp.d+0.18),
+    new THREE.MeshBasicMaterial({color:0x39e75f,transparent:true,opacity:0.38,depthWrite:false}));
+  outline.rotation.x=-Math.PI/2;outline.position.y=0.07;
+  outline.userData.baseW=fp.w+0.18;outline.userData.baseD=fp.d+0.18;
+  inter.group.add(outline);
+  G.placement={type,existingUid:existing?existing.uid:null,x,z,rot,ghost,outline,valid:false};
+  document.body.classList.add('placing');
+  $('placeBar').classList.remove('hidden');
+  updatePlacementGhost();
+  toast('下のバーで位置を決めて「ここに置く」を押してね',3200);
+}
+function updatePlacementGhost(){
+  const p=G.placement;if(!p)return;
+  const inter=interiors.home;
+  p.x=clamp(Math.round(p.x*2)/2,-inter.W/2+0.5,inter.W/2-0.5);
+  p.z=clamp(Math.round(p.z*2)/2,-inter.D/2+0.5,inter.D/2-0.5);
+  p.ghost.position.set(p.x,0.03,p.z);
+  p.ghost.rotation.y=p.rot;
+  const fp=furnitureFootprint(p.type,p.rot);
+  p.outline.scale.set((fp.w+0.18)/p.outline.userData.baseW,(fp.d+0.18)/p.outline.userData.baseD,1);
+  p.outline.position.set(p.x,0.07,p.z);
+  p.valid=furniturePlacementValid(p.type,p.x,p.z,p.rot,p.existingUid);
+  p.outline.material.color.setHex(p.valid?0x39e75f:0xe64545);
+  $('placeOk').disabled=!p.valid;
+  $('placeTitle').innerHTML=FURNITURE[p.type].icon+' '+FURNITURE[p.type].name+'を配置中　'+
+    (p.valid?'<span class="good">置けるよ</span>':'<span class="bad">そこには置けない</span>');
+}
+function movePlacement(dx,dz){
+  const p=G.placement;if(!p)return;
+  const s=Math.sin(G.camYaw),c=Math.cos(G.camYaw);
+  const right={x:c,z:-s},forward={x:-s,z:-c};
+  p.x+=right.x*dx+forward.x*(-dz);
+  p.z+=right.z*dx+forward.z*(-dz);
+  beep(620,.04);
+  updatePlacementGhost();
+}
+function cancelPlacement(silent){
+  const p=G.placement;if(!p)return;
+  const inter=interiors.home;
+  if(inter){inter.group.remove(p.ghost);inter.group.remove(p.outline);}
+  G.placement=null;
+  document.body.classList.remove('placing');
+  $('placeBar').classList.add('hidden');
+  if(!silent)toast('配置をやめた');
+}
+function confirmPlacement(){
+  const p=G.placement;if(!p||!p.valid)return;
+  if(p.existingUid){
+    const item=S.furniturePlaced.find(f=>f.uid===p.existingUid);
+    if(item){item.x=p.x;item.z=p.z;item.rot=p.rot;}
+  }else{
+    if((S.furnitureInventory[p.type]||0)<=0){cancelPlacement();return;}
+    S.furnitureInventory[p.type]--;
+    S.furniturePlaced.push({uid:'f-'+Date.now()+'-'+randi(1000,9999),
+      type:p.type,x:p.x,z:p.z,rot:p.rot});
+  }
+  const name=FURNITURE[p.type].name;
+  cancelPlacement(true);
+  refreshPlacedFurniture();saveGame();updateHUD();checkGoals();sfx.good();
+  toast('🛋️ '+name+'を置いた！快適度 '+comfortScore());
+}
+document.querySelectorAll('[data-place-move]').forEach(btn=>{
+  btn.onclick=()=>{
+    const [dx,dz]=btn.getAttribute('data-place-move').split(',').map(Number);
+    movePlacement(dx*0.5,dz*0.5);
+  };
+});
+$('placeRotate').onclick=()=>{
+  if(!G.placement)return;
+  G.placement.rot=(G.placement.rot+Math.PI/2)%(Math.PI*2);
+  beep(700,.05);updatePlacementGhost();
+};
+$('placeOk').onclick=confirmPlacement;
+$('placeCancel').onclick=()=>cancelPlacement(false);
+function cleanHome(){
+  if(G.job)return;closePanel();
+  progressAction('🧹 部屋を掃除している…',2.4,()=>{
+    S.cleanliness=clamp(S.cleanliness+38,0,100);
+    S.mood=clamp(S.mood+6,0,100);
+    S.energy=clamp(S.energy-6,0,100);S.hunger=clamp(S.hunger-4,0,100);
+    S.stats.cleanings++;advanceTime(45);saveGame();checkGoals();updateHUD();
+    toast('✨ 部屋がきれいになった！清潔度 '+Math.round(S.cleanliness));
+  });
+}
+function laundryAction(){
+  if(G.job)return;closePanel();
+  const washer=hasPlacedFurniture('washer');
+  progressAction(washer?'🧺 洗濯機を回している…':'🧺 洗面所で洗濯している…',2.2,()=>{
+    S.cleanliness=clamp(S.cleanliness+(washer?22:14),0,100);
+    S.mood=clamp(S.mood+5,0,100);S.energy=clamp(S.energy-4,0,100);
+    advanceTime(35);saveGame();updateHUD();
+    toast('👕 洗濯完了！清潔度 '+Math.round(S.cleanliness));
+  });
+}
+function bathAction(big){
+  if(G.job)return;closePanel();
+  progressAction(big?'🛁 大きなお風呂でゆっくり…':'🛁 お風呂に入っている…',2.4,()=>{
+    const gain=(big?30:21)+comfortScore()*0.08;
+    S.energy=clamp(S.energy+gain,0,100);
+    S.mood=clamp(S.mood+9,0,100);S.cleanliness=clamp(S.cleanliness+5,0,100);
+    advanceTime(35);saveGame();updateHUD();sfx.ok();
+    toast('♨️ さっぱりした！体力 '+Math.round(S.energy));
+  });
+}
+function restAtHome(label,energy,mood,minutes){
+  closePanel();
+  progressAction(label,2,()=>{
+    S.energy=clamp(S.energy+energy+comfortScore()*0.05,0,100);
+    S.mood=clamp(S.mood+mood,0,100);
+    advanceTime(minutes);saveGame();updateHUD();
+    toast('😌 リラックスした。気分 '+Math.round(S.mood));
+  });
+}
+function useFurniture(item){
+  if(G.job){toast('シフト中は使えないよ');return;}
+  const type=item.type;
+  if(type==='bed')sleep();
+  else if(type==='table'||type==='kotatsu'){
+    if(dishCount()>0)eatDishMenu();
+    else restAtHome(type==='kotatsu'?'🍊 こたつでのんびり…':'☕ テーブルでお茶を飲んでいる…',10,8,30);
+  }
+  else if(type==='sofa')restAtHome('🛋️ ソファでくつろいでいる…',13,8,35);
+  else if(type==='chair')restAtHome('🪑 椅子に座って休んでいる…',7,4,20);
+  else if(type==='tv')restAtHome('📺 テレビを見ている…',14,10,45);
+  else if(type==='fridge')ingredientListPanel();
+  else if(type==='kitchen')recipeMenu();
+  else if(type==='desk'||type==='bookshelf')readAction();
+  else if(type==='plant'){
+    closePanel();progressAction('🪴 植物に水をあげている…',1.6,()=>{
+      S.mood=clamp(S.mood+7,0,100);S.cleanliness=clamp(S.cleanliness+2,0,100);
+      advanceTime(15);saveGame();updateHUD();toast('🌱 植物が元気になった。気分+7');});
+  }
+  else if(type==='rug')restAtHome('🧶 ラグでストレッチしている…',9,6,25);
+  else if(type==='lamp')restAtHome('💡 ランプの明かりで読書している…',8,8,30);
+  else if(type==='bath')bathAction(true);
+  else if(type==='washer')laundryAction();
+  else if(type==='dresser'){
+    closePanel();progressAction('🗄️ 収納を整理している…',2,()=>{
+      S.cleanliness=clamp(S.cleanliness+12,0,100);S.mood=clamp(S.mood+5,0,100);
+      advanceTime(30);saveGame();updateHUD();toast('✨ 部屋がすっきりした！');});
+  }
+}
+function ingredientListPanel(){
+  const lines=Object.entries(INGREDIENTS).map(([id,ing])=>
+    ing.icon+' '+ing.name+' ×'+(S.ingredients[id]||0)).join('<br>');
+  menuPanel('🧊 冷蔵庫・食材','保存量 '+ingredientCount()+'/'+ingredientCapacity()+
+    '<br><br>'+lines,[
+      {label:'🍳 料理する',fn:()=>recipeMenu()},
+      {label:'🛒 食材はスーパーで買える',fn:closePanel}
+    ]);
+}
+function ingredientShopMenu(){
+  const items=Object.entries(INGREDIENTS).map(([id,ing])=>({
+    label:ing.icon+' '+ing.name+'を買う',price:ing.price,
+    sub:'在庫 '+(S.ingredients[id]||0)+' ／ 保存量 '+ingredientCount()+'/'+ingredientCapacity(),
+    disabled:ingredientCount()>=ingredientCapacity(),
+    fn:()=>{
+      if(ingredientCount()>=ingredientCapacity()){toast('食材の保存上限だよ。冷蔵庫を増やすと入る');return;}
+      if(!spend(ing.price))return;
+      S.ingredients[id]=(S.ingredients[id]||0)+1;
+      saveGame();sfx.coin();ingredientShopMenu();
+    }
+  }));
+  items.push({label:'↩ スーパーに戻る',fn:()=>onEnterPlace(placeById.super)});
+  menuPanel('🛒 食材コーナー','所持金 '+yen(S.money)+' ／ 保存量 '+
+    ingredientCount()+'/'+ingredientCapacity()+'<br>買った食材は自宅のキッチンで料理に使えます。',items);
+}
+function recipeNeedText(recipe){
+  return Object.entries(recipe.need).map(([id,n])=>{
+    const ing=INGREDIENTS[id];
+    return ing.icon+ing.name+' '+(S.ingredients[id]||0)+'/'+n;
+  }).join(' ／ ');
+}
+function canCook(recipe){
+  return skillLv(S.skills.cook)>=recipe.reqLv&&
+    Object.entries(recipe.need).every(([id,n])=>(S.ingredients[id]||0)>=n);
+}
+function recipeMenu(){
+  if(G.scene!=='home'){toast('料理は自宅のキッチンでできるよ');return;}
+  const items=RECIPES.map(recipe=>{
+    const locked=skillLv(S.skills.cook)<recipe.reqLv;
+    return{label:recipe.icon+' '+recipe.name+(locked?'（料理Lv'+recipe.reqLv+'で解放）':''),
+      sub:recipeNeedText(recipe)+' ／ 満腹 +'+recipe.hunger,
+      disabled:locked||!canCook(recipe),
+      fn:()=>cookRecipe(recipe)};
+  });
+  items.push({label:'🧊 食材を確認する',fn:ingredientListPanel});
+  menuPanel('🍳 自宅で料理','料理Lv'+skillLv(S.skills.cook)+
+    ' ／ 食材 '+ingredientCount()+'/'+ingredientCapacity()+
+    '<br>タイミングよく仕上げると、もっとおいしくなります。',items);
+}
+function cookRecipe(recipe){
+  if(!canCook(recipe)){toast('食材が足りないか、料理レベルが足りないよ');return;}
+  closePanel();
+  timingGame('🍳 '+recipe.name+'を仕上げよう！',1.12,res=>{
+    Object.entries(recipe.need).forEach(([id,n])=>{S.ingredients[id]-=n;});
+    const quality=res==='perfect'?'perfect':res==='good'?'good':'normal';
+    const key=recipe.id+'|'+quality;
+    S.dishes[key]=(S.dishes[key]||0)+1;
+    S.skills.cook+=res==='perfect'?0.34:res==='good'?0.24:0.14;
+    S.stats.cooks++;
+    S.cleanliness=clamp(S.cleanliness-3,0,100);
+    S.energy=clamp(S.energy-5,0,100);
+    advanceTime(recipe.minutes);
+    saveGame();checkGoals();updateHUD();
+    toast(recipe.icon+' '+recipe.name+'ができた！テーブルで食べられるよ（料理Lv'+skillLv(S.skills.cook)+'）',4200);
+  });
+}
+function eatDishMenu(){
+  const entries=Object.entries(S.dishes).filter(([,n])=>n>0);
+  if(!entries.length){
+    menuPanel('🍽️ 作った料理','まだ料理がないよ。キッチンで作ってみよう。',[
+      {label:'🍳 料理する',fn:()=>recipeMenu()},
+      {label:'閉じる',fn:closePanel}
+    ]);return;
+  }
+  const items=entries.map(([key,count])=>{
+    const [recipeId,quality]=key.split('|');
+    const recipe=RECIPES.find(r=>r.id===recipeId);
+    if(!recipe)return null;
+    const qLabel=quality==='perfect'?'✨絶品':quality==='good'?'👍おいしい':'普通';
+    return{label:recipe.icon+' '+recipe.name+'（'+qLabel+'）×'+count,
+      sub:'満腹 +'+dishHunger(recipe,quality)+' ／ 気分 +'+recipe.mood,
+      fn:()=>eatDish(key,recipe,quality)};
+  }).filter(Boolean);
+  menuPanel('🍽️ 作った料理を食べる','満腹度 '+Math.round(S.hunger)+' ／ 気分 '+Math.round(S.mood),items);
+}
+function dishHunger(recipe,quality){
+  const q=quality==='perfect'?1.25:quality==='good'?1.1:0.9;
+  const kitchen=hasPlacedFurniture('kitchen')?1.12:1;
+  return Math.round(recipe.hunger*q*kitchen);
+}
+function eatDish(key,recipe,quality){
+  if((S.dishes[key]||0)<=0)return;
+  closePanel();
+  progressAction(recipe.icon+' '+recipe.name+'を食べている…',1.8,()=>{
+    S.dishes[key]--;
+    S.hunger=clamp(S.hunger+dishHunger(recipe,quality),0,100);
+    S.energy=clamp(S.energy+recipe.energy,0,100);
+    S.mood=clamp(S.mood+recipe.mood+(quality==='perfect'?5:0),0,100);
+    advanceTime(20);saveGame();updateHUD();sfx.ok();
+    toast('😋 '+recipe.name+' おいしい！満腹度 '+Math.round(S.hunger));
+  });
+}
 let toastTimer=null;
 function toast(msg,ms){
   const t=$('toast');t.textContent=msg;t.classList.remove('hidden');t.style.opacity=1;
@@ -1240,6 +1988,9 @@ function advanceTime(minutes,opts){
   if(!opts.noDecay){
     S.hunger=clamp(S.hunger-minutes*0.11,0,100);
     S.energy=clamp(S.energy-minutes*0.085,0,100);
+    S.cleanliness=clamp((S.cleanliness==null?82:S.cleanliness)-minutes*0.004,0,100);
+    const moodTarget=clamp(38+comfortScore()*0.45+S.cleanliness*0.18,25,96);
+    S.mood=clamp((S.mood==null?70:S.mood)+(moodTarget-(S.mood==null?70:S.mood))*Math.min(1,minutes/720),0,100);
   }
   while(S.minutes>=1440){
     S.minutes-=1440;S.day++;
@@ -1256,13 +2007,19 @@ function advanceTime(minutes,opts){
 function onNewDay(){
   const r=Math.random();
   G.weather=r<0.6?'sunny':r<0.85?'cloudy':'rain';
-  if(S.day-S.lastRentDay>=7){
+  const comfort=comfortScore();
+  S.cleanliness=clamp((S.cleanliness==null?82:S.cleanliness)-5,0,100);
+  if(comfort>=55){S.energy=clamp(S.energy+6,0,100);S.mood=clamp(S.mood+5,0,100);}
+  if(S.cleanliness<25){S.energy=clamp(S.energy-7,0,100);S.mood=clamp(S.mood-6,0,100);}
+  const rent=homeRent();
+  if(rent>0&&S.day-S.lastRentDay>=7){
     S.lastRentDay=S.day;
-    S.money-=35000;
-    setTimeout(()=>toast('🏠 家賃 '+yen(35000)+' が引き落とされた（残り '+yen(S.money)+'）',4200),600);
+    S.money-=rent;
+    setTimeout(()=>toast('🏠 '+currentHome().name+'の家賃 '+yen(rent)+' が引き落とされた（残り '+yen(S.money)+'）',4200),600);
     sfx.coin();
   }else{
-    setTimeout(()=>toast('🌅 '+S.day+'日目の朝！今日の天気は '+(G.weather==='sunny'?'晴れ':G.weather==='cloudy'?'曇り':'雨')),600);
+    setTimeout(()=>toast('🌅 '+S.day+'日目の朝！今日の天気は '+(G.weather==='sunny'?'晴れ':G.weather==='cloudy'?'曇り':'雨')+
+      (S.cleanliness<25?' ／ 部屋が汚れてきた…掃除しよう':''),3600),600);
   }
 }
 function eatFood(name,price,hunger,energy){
@@ -1276,13 +2033,18 @@ function eatFood(name,price,hunger,energy){
   });
 }
 function sleep(){
-  confirmPanel('🛏️ 眠る','朝7時まで眠ります。体力が全回復します。','眠る',()=>{
+  const bed=hasPlacedFurniture('bed');
+  const recovery=Math.round(clamp((bed?76:52)+comfortScore()*0.2+S.cleanliness*0.07,45,100));
+  confirmPanel('🛏️ 眠る','朝7時まで眠ります。'+(bed?'ベッドで':'ベッドがないので床で')+
+    '眠り、体力が約'+recovery+'まで回復します。<br>快適度 '+comfortScore()+' ／ 清潔度 '+Math.round(S.cleanliness),
+    '眠る',()=>{
     closePanel();
-    const minsToMorning=(1440-S.minutes)+7*60;
     S.day++;S.minutes=7*60;
-    S.energy=100;S.hunger=clamp(S.hunger-14,0,100);
+    S.energy=Math.max(S.energy,recovery);
+    S.hunger=clamp(S.hunger-14,0,100);
+    S.mood=clamp(S.mood+(comfortScore()>=55?6:2),0,100);
     onNewDay();updateHUD();saveGame();sfx.good();
-    toast('🌅 よく眠れた！'+S.day+'日目スタート');
+    toast('🌅 よく眠れた！'+S.day+'日目スタート（体力 '+Math.round(S.energy)+'）');
   });
 }
 const GOALS=[
@@ -1297,6 +2059,15 @@ const GOALS=[
  {id:'fishSkill',label:'釣りスキルLv5',reward:8000,check:()=>S.skills.fish>=5},
  {id:'bodySkill',label:'体力スキルLv5',reward:8000,check:()=>S.skills.body>=5},
  {id:'mindSkill',label:'知識スキルLv5',reward:8000,check:()=>S.skills.mind>=5},
+ {id:'moveLdk',label:'1LDK以上へ引っ越す',reward:15000,check:()=>S.homeType!=='oneroom'},
+ {id:'buyHouse',label:'一戸建てを購入する',reward:100000,check:()=>S.homeOwned},
+ {id:'comfort50',label:'自宅の快適度50',reward:10000,check:()=>comfortScore()>=50},
+ {id:'comfort80',label:'自宅の快適度80',reward:30000,check:()=>comfortScore()>=80},
+ {id:'furniture10',label:'家具を10点配置する',reward:12000,check:()=>S.furniturePlaced.length>=10},
+ {id:'cookFirst',label:'自宅で初めて料理する',reward:3000,check:()=>S.stats.cooks>=1},
+ {id:'cook10',label:'自宅で10回料理する',reward:12000,check:()=>S.stats.cooks>=10},
+ {id:'cookSkill',label:'料理スキルLv5',reward:10000,check:()=>S.skills.cook>=5},
+ {id:'clean5',label:'掃除を5回する',reward:6000,check:()=>S.stats.cleanings>=5},
  {id:'friend',label:'オンラインで誰かと会う',reward:3000,check:()=>!!S.metFriend}
 ];
 function checkGoals(){
@@ -1333,6 +2104,7 @@ function onEnterPlace(place){
     menuPanel('スーパー','店内を歩いて働くシフトです。鮮魚コーナーは奥の区画棚のエリア。',[
       {label:'🛒 品出しシフト',sub:'台車の商品を正しい棚へ運ぶ',fn:()=>{closePanel();startShift('super');}},
       {label:'🐟 鮮魚コーナーシフト',sub:'魚を選んで切り、盛り付け、値札を付けて区画に並べる',fn:()=>{closePanel();startShift('fish');}},
+      {label:'🥦 食材を買う（自宅で料理）',sub:'米・野菜・肉・魚・卵など',fn:ingredientShopMenu},
       {label:'🍽️ 買い物・食事',fn:()=>foodMenu('super')},
       {label:'🚶 店内を見て回る',fn:closePanel}
     ]);
@@ -1350,6 +2122,13 @@ function onEnterPlace(place){
     ]);
   }else if(place.id==='carshop'){
     carShopMenu();
+  }else if(place.id==='realestate'){
+    realEstateMenu();
+  }else if(place.id==='furniture'){
+    furnitureShopMenu();
+  }else if(place.id==='home'){
+    setTimeout(()=>toast('🏠 自宅：快適度 '+comfortScore()+' ／ 清潔度 '+Math.round(S.cleanliness)+
+      '（メニューの「住まい」から模様替え・料理）',3600),350);
   }
 }
 function carShopMenu(){
@@ -1380,13 +2159,13 @@ function chooseCarColor(cb){
 /* station actions when NOT on shift: returns {label,fn} or null */
 function stationAction(placeId,stationId){
   const A={
-   home:{bed:{label:'ベッドで眠る',fn:sleep},
-         fridge:{label:'自炊する（¥300）',fn:()=>eatFood('自炊ごはん',300,52,0)},
-         tv:{label:'テレビを見る',fn:()=>progressAction('テレビを見ている…',2,()=>{
-           S.energy=clamp(S.energy+14,0,100);advanceTime(45);toast('📺 リラックスした。体力+14');})},
-         sofa:{label:'ソファで休む',fn:()=>progressAction('休憩中…',1.8,()=>{
-           S.energy=clamp(S.energy+10,0,100);advanceTime(30);toast('🛋️ 少し回復した');})},
-         table:{label:'お茶を飲む',fn:()=>eatFood('お茶',0,4,6)}},
+   home:{kitchen:{label:'キッチンで料理する',fn:()=>recipeMenu()},
+         sink:{label:'掃除・洗濯をする',fn:()=>menuPanel('🧹 家事','清潔度 '+Math.round(S.cleanliness),[
+           {label:'🧹 部屋を掃除する',fn:cleanHome},
+           {label:'🧺 洗濯する',fn:laundryAction},
+           {label:'🛋️ 模様替え',fn:decoratePanel}])},
+         bath:{label:'お風呂に入る',fn:()=>bathAction(hasPlacedFurniture('bath'))},
+         decorate:{label:'模様替え・住まい',fn:homePanel}},
    gym:{treadmill:{label:'ランニングする',fn:()=>trainAction('ランニング')},
         dumbbell:{label:'ダンベルで鍛える',fn:()=>trainAction('筋トレ')},
         bench:{label:'ベンチプレス',fn:()=>trainAction('ベンチプレス')},
@@ -1424,7 +2203,16 @@ function stationAction(placeId,stationId){
    restaurant:{register:{label:'注文する',fn:()=>foodMenu('restaurant')}},
    cafe:{register:{label:'注文する',fn:()=>foodMenu('cafe')}},
    konbini:{register:{label:'買い物する',fn:()=>foodMenu('konbini')}},
-   super:{register:{label:'買い物する',fn:()=>foodMenu('super')}}
+   realestate:{counter:{label:'物件を相談する',fn:realEstateMenu},
+               board:{label:'物件情報を見る',fn:realEstateMenu},
+               table:{label:'物件を相談する',fn:realEstateMenu}},
+   furniture:{counter:{label:'家具を買う',fn:furnitureShopMenu},
+              catalog:{label:'家具カタログを見る',fn:furnitureShopMenu},
+              displayBed:{label:'家具を買う',fn:furnitureShopMenu},
+              displaySofa:{label:'家具を買う',fn:furnitureShopMenu}},
+   super:{register:{label:'買い物する',fn:()=>menuPanel('スーパー','何を買いますか？',[
+     {label:'🥦 食材を買う（自宅で料理）',fn:ingredientShopMenu},
+     {label:'🍽️ お惣菜・食事を買う',fn:()=>foodMenu('super')}])}}
   };
   const byPlace=A[placeId];
   return byPlace?byPlace[stationId]||null:null;
@@ -1946,6 +2734,14 @@ function typing(){return document.activeElement===$('chatInput')||
   document.activeElement===$('nameInput')||document.activeElement===$('roomInput');}
 addEventListener('keydown',e=>{
   if(typing())return;
+  if(G.placement){
+    const moves={ArrowLeft:[-0.5,0],KeyA:[-0.5,0],ArrowRight:[0.5,0],KeyD:[0.5,0],
+      ArrowUp:[0,-0.5],KeyW:[0,-0.5],ArrowDown:[0,0.5],KeyS:[0,0.5]};
+    if(moves[e.code]){e.preventDefault();movePlacement(moves[e.code][0],moves[e.code][1]);return;}
+    if(e.code==='KeyR'){$('placeRotate').onclick();return;}
+    if(e.code==='Enter'){confirmPlacement();return;}
+    if(e.code==='Escape'){cancelPlacement(false);return;}
+  }
   keys[e.code]=true;
   if(e.code==='Space'){e.preventDefault();doJump();}
   if(e.code==='KeyE')doAction();
@@ -2017,7 +2813,7 @@ function collide(pos,r){
 }
 let moveSpeedNow=0;
 function updateMovement(dt){
-  const canMove=G.started&&!G.busy&&!panelOpen()&&!typing();
+  const canMove=G.started&&!G.busy&&!panelOpen()&&!typing()&&!G.placement;
   let ix=0,iz=0;
   if(canMove){
     if(keys.KeyW||keys.ArrowUp)iz-=1;
@@ -2120,7 +2916,7 @@ const OUTDOOR_POINTS=[
  {x:-6,z:44.4,label:'釣りをする',fn:fishingAction}
 ];
 function findInteract(){
-  if(!G.started||G.busy||panelOpen())return null;
+  if(!G.started||G.busy||panelOpen()||G.placement)return null;
   const px=G.pos.x,pz=G.pos.z;
   if(G.inCar){
     if(G.job&&G.job.type==='delivery'){
@@ -2172,6 +2968,19 @@ function findInteract(){
       if(act){bestD=d;best={label:act.label,fn:act.fn};}
     }
   });
+  if(G.scene==='home'&&!G.job){
+    const lx=px-inter.ox,lz=pz-inter.oz;
+    S.furniturePlaced.forEach(item=>{
+      const f=FURNITURE[item.type];if(!f)return;
+      const fp=furnitureFootprint(item.type,item.rot);
+      const edgeD=Math.max(Math.abs(lx-item.x)-fp.w/2,Math.abs(lz-item.z)-fp.d/2,0);
+      const d=edgeD+0.7;
+      if(d<bestD){
+        bestD=d;
+        best={label:f.icon+' '+f.name+'を使う／模様替え',fn:()=>furnitureActionMenu(item)};
+      }
+    });
+  }
   return best;
 }
 let interactTimer=0,_promptShown=null;
@@ -2197,7 +3006,7 @@ function updateInteract(dt){
   if(G.job)refreshJobDistance();
 }
 function doAction(){
-  if(!G.started||G.busy||panelOpen())return;
+  if(!G.started||G.busy||panelOpen()||G.placement)return;
   const t=G.interactTarget||findInteract();
   if(t)t.fn();
 }
@@ -2221,7 +3030,7 @@ function updateHUD(){
   setBar('hungerFill',S.hunger);
   setBar('energyFill',S.energy);
   setText('skillLine','仕事Lv'+skillLv(S.skills.work)+' 釣りLv'+skillLv(S.skills.fish)+
-    ' 体力Lv'+skillLv(S.skills.body)+' 知識Lv'+skillLv(S.skills.mind));
+    ' 体力Lv'+skillLv(S.skills.body)+' 知識Lv'+skillLv(S.skills.mind)+' 料理Lv'+skillLv(S.skills.cook));
   const online=1+Object.keys(remotePlayers).length;
   setText('onlineBtn','👥 オンライン '+online+'人');
   if(G.room&&!G.solo&&_hudCache.roomInfo!==G.room){
@@ -2233,6 +3042,7 @@ function updateHUD(){
 $('menuBtn').onclick=()=>{
   const items=[];
   if(G.job)items.push({label:'⏹️ シフトを終了する',sub:'働いた分はもらえます',fn:()=>{closePanel();quitShift();}});
+  items.push({label:'🏠 住まい・模様替え・料理',sub:currentHome().name+' ／ 快適度 '+comfortScore()+' ／ 清潔度 '+Math.round(S.cleanliness),fn:homePanel});
   items.push({label:'🎯 人生の目標',fn:goalsPanel});
   items.push({label:'👥 オンライン一覧',fn:onlinePanel});
   items.push({label:'🎮 操作方法',fn:helpPanel});
@@ -2240,9 +3050,10 @@ $('menuBtn').onclick=()=>{
   menuPanel('メニュー',fmtClock()+' ／ 所持金 '+yen(S.money)+
     '<br>満腹 '+Math.round(S.hunger)+' ／ 体力 '+Math.round(S.energy)+
     '<br>仕事Lv'+skillLv(S.skills.work)+' 釣りLv'+skillLv(S.skills.fish)+
-    ' 体力Lv'+skillLv(S.skills.body)+' 知識Lv'+skillLv(S.skills.mind)+
+    ' 体力Lv'+skillLv(S.skills.body)+' 知識Lv'+skillLv(S.skills.mind)+' 料理Lv'+skillLv(S.skills.cook)+
+    '<br>🏠 '+currentHome().name+' ／ 快適度 '+comfortScore()+' ／ 清潔度 '+Math.round(S.cleanliness)+' ／ 気分 '+Math.round(S.mood)+
     (S.carOwned?'<br>🚗 車を所有中':hasCar()?'<br>🔑 レンタカー利用中（'+S.rentCarUntilDay+'日目まで）':'')+
-    '<br>次の家賃：'+(S.lastRentDay+7)+'日目に '+yen(35000),items);
+    '<br>家賃：'+(homeRent()?(S.lastRentDay+7)+'日目に '+yen(homeRent()):'なし（購入済み）'),items);
 };
 function goalsPanel(){
   let html='<h2>🎯 人生の目標</h2>';
@@ -2263,6 +3074,9 @@ function helpPanel(){
    '車：W/Sで前後、A/Dでハンドル<br><br>'+
    '仕事は店の中を実際に歩いて働くシフト制。光る緑マーカーが次の作業先。'+
    '「正しい棚・区画・届け先」を選ぶ場面ではマーカーが消えるので、自分で判断して歩いて行こう。<br><br>'+
+   '住まい：街の西側の不動産屋で引っ越し・一戸建て購入、家具屋で家具購入。'+
+   '自宅ではメニューの「住まい」から模様替え・料理・掃除・洗濯・入浴ができる。'+
+   '家具配置は下のバーで移動・回転して決定。食材はスーパーで買ってキッチンで料理しよう。<br><br>'+
    '友達と同じ部屋コードで入ると、同じ街に集まれます。チャット・手を振る・オンライン一覧から「近くへ行く」もできます。</p>'+
    '<button class="grayBtn" id="panelClose">閉じる</button>');
   $('panelClose').onclick=closePanel;
@@ -2730,6 +3544,8 @@ function sanitizeRoom(s){
 function beginGame(){
   $('startScreen').classList.add('hidden');
   $('hud').classList.remove('hidden');
+  rebuildHomeInterior();
+  autoArrangeFurnitureAfterMove();
   buildPlayerMesh();
   spawnPlayerCar(false);
   parkVan();
