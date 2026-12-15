@@ -120,6 +120,12 @@
     background:rgba(20,28,40,.78);color:#fff;border-radius:999px;padding:5px 14px;
     font-size:12.5px;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
   #carHud .fuelLow{color:#ff9a9a;font-weight:bold}
+  /* wanted stars: tiny top-centre pill, only while wanted */
+  #wantedHud{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:13;
+    background:rgba(35,18,24,.82);color:#ffd94d;border:1px solid rgba(255,217,77,.55);
+    border-radius:999px;padding:4px 12px;font-size:15px;font-weight:bold;letter-spacing:2px;
+    white-space:nowrap;pointer-events:none;text-shadow:0 1px 3px #000}
+  #wantedHud .wantedSub{color:#fff;font-size:11px;letter-spacing:0;margin-left:5px}
   /* car shop */
   .carTopBtns{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}
   .carMiniBtn{flex:1;min-width:96px;min-height:42px;border:2px solid #d8e2ee;background:#f2f8ff;
@@ -179,6 +185,8 @@
     #jobCard .sub,#jobDetailMeta,#jobOrderList{font-size:12px}
     #carryInfo{bottom:calc(150px + env(safe-area-inset-bottom));font-size:12px;padding:4px 10px;max-width:70vw;text-align:center}
     #carHud{bottom:calc(150px + env(safe-area-inset-bottom));font-size:11.5px;padding:4px 11px}
+    #wantedHud{top:calc(7px + env(safe-area-inset-top));font-size:13px;padding:3px 9px}
+    #wantedHud .wantedSub{display:none}
     .carFilters{grid-template-columns:1fr 1fr}
     .carRow{padding:9px 10px}
     .carRowMain{font-size:14px}
@@ -252,6 +260,7 @@
   </div>
   <div id="carryInfo" class="hidden"></div>
   <div id="carHud" class="hidden"></div>
+  <div id="wantedHud" class="hidden" aria-label="指名手配レベル"></div>
   <div id="placeBar" class="hidden">
     <div id="placeTitle">家具を配置中</div>
     <div class="placeBtns">
@@ -345,7 +354,12 @@ const sfx={
   good(){[660,880,1100,1320].forEach((f,i)=>setTimeout(()=>beep(f,.13),i*80));},
   bad(){beep(180,.22,'square',.045);},
   coin(){beep(1560,.08);setTimeout(()=>beep(2090,.16),60);},
-  step(){beep(rand(90,120),.05,'triangle',.02);}
+  step(){beep(rand(90,120),.05,'triangle',.02);},
+  thud(power){const p=clamp(power||0.4,0.1,1);
+    beep(58+p*35,.16+p*.12,'triangle',.035+p*.075);
+    beep(115+p*70,.09,'square',.018+p*.035);},
+  honk(){beep(370,.16,'square',.035);beep(466,.16,'square',.028);},
+  siren(high){beep(high?880:660,.16,'triangle',.026);}
 };
 
 /* ---------- persistent save (per player name) ---------- */
@@ -406,6 +420,7 @@ const G={
   weather:'sunny',weatherTimer:0,
   interactTarget:null,     // {label,action,station?}
   busy:false,              // progress/timing overlay open
+  knock:null,              // player knocked down by a car {phase,t,vx,vz,vy,spin}
   emote:null,emoteT:0,
   saveTimer:0,stepTimer:0
 };
@@ -769,7 +784,10 @@ const npcs=[];
     const seg=randi(0,3),t=Math.random();
     const a=route[seg],b=route[(seg+1)%4];
     mesh.position.set(lerp(a[0],b[0],t),0,lerp(a[1],b[1],t));
-    npcs.push({mesh,route,seg,speed:rand(1.1,1.9)});
+    const walkSpeed=rand(1.1,1.9);
+    npcs.push({mesh,route,seg,speed:walkSpeed,baseSpeed:walkSpeed,
+      state:'walk',stateT:0,vx:0,vz:0,vy:0,spin:0,panicX:0,panicZ:0,
+      hitCooldown:0,hitFlash:0});
   }
 })();
 /* traffic / player cars: procedural body variations per body type */
@@ -842,32 +860,1160 @@ const traffic=[];
   ];
   for(let i=0;i<8;i++){
     const lane=lanes[i%lanes.length];
-    const mesh=makeCarMesh(pick([0xd64545,0x2e75b6,0xf2f2f2,0xf2b134,0x3aa655,0x8e5bb5,0x333a45]),pick(['軽','コンパクト','セダン','ミニバン','SUV','ワゴン','バン']));
-    const along=rand(-48,48);
-    traffic.push({mesh,lane,along,speed:rand(6,9.5)});
+    const bodyType=pick(['軽','コンパクト','セダン','ミニバン','SUV','ワゴン','バン']);
+    const mesh=makeCarMesh(pick([0xd64545,0x2e75b6,0xf2f2f2,0xf2b134,0x3aa655,0x8e5bb5,0x333a45]),bodyType);
+    const along=rand(-48,48),speed=rand(6,9.5);
+    const ry=lane.axis==='x'?(lane.dir>0?Math.PI/2:-Math.PI/2):(lane.dir>0?0:Math.PI);
+    if(lane.axis==='x')mesh.position.set(along,0,lane.fixed);
+    else mesh.position.set(lane.fixed,0,along);
+    mesh.rotation.y=ry;
+    traffic.push({mesh,lane,along,speed,baseSpeed:speed,bodyType,ry,ryVel:0,
+      vx:Math.sin(ry)*speed,vz:Math.cos(ry)*speed,
+      state:'drive',stateT:0,damage:0,honkCooldown:rand(0,2),hitCooldown:0,
+      driverOut:false,driverMesh:null,swerve:0});
   }
 })();
+function npcFleeFrom(n,fromX,fromZ,duration,speed){
+  if(n.state==='airborne'||n.state==='down'||n.state==='getup')return;
+  const p=n.mesh.position;
+  let dx=p.x-fromX,dz=p.z-fromZ;
+  const d=Math.hypot(dx,dz);
+  if(d<0.05){dx=rand(-1,1);dz=rand(-1,1);}
+  const inv=1/Math.max(0.05,Math.hypot(dx,dz));
+  n.panicX=dx*inv;n.panicZ=dz*inv;
+  n.state='panic';n.stateT=duration||2.2;n.speed=speed||3.45;
+}
+function trafficObstacleCheck(t,fx,fz,ox,oz,isPlayer){
+  const p=t.mesh.position;
+  const dx=ox-p.x,dz=oz-p.z;
+  const ahead=dx*fx+dz*fz;
+  if(ahead<1.8||ahead>10)return;
+  const side=Math.abs(dx*fz-dz*fx);
+  if(side<1.75&&ahead<t._obsD){t._obsD=ahead;t._obsPlayer=!!isPlayer;}
+}
 function updateNPCs(dt){
-  npcs.forEach(n=>{
+  for(let i=0;i<npcs.length;i++){
+    const n=npcs[i],p=n.mesh.position;
+    if(n.hitCooldown>0)n.hitCooldown-=dt;
+    if(n.hitFlash>0)n.hitFlash-=dt;
+    if(n.state==='airborne'){
+      n.stateT+=dt;
+      n.vy-=18*dt;
+      p.x+=n.vx*dt;p.z+=n.vz*dt;p.y+=n.vy*dt;
+      n.mesh.rotation.x+=n.spin*dt;
+      n.mesh.rotation.z=Math.sin(n.stateT*11)*0.28;
+      if(p.y<=0){
+        p.y=0;
+        if(n.vy<-7.2&&!n.bounced){
+          n.bounced=true;n.vy=2.1;n.vx*=0.42;n.vz*=0.42;n.spin*=0.45;
+          sfx.thud(0.35);
+        }else{
+          n.state='down';n.stateT=n.downT||1.6;
+          n.mesh.rotation.x=(n.spin<0?-1:1)*Math.PI/2;
+          n.mesh.rotation.z=0.12;
+          sfx.thud(0.45);
+        }
+      }
+      collideTown(p,0.38);
+      p.x=clamp(p.x,-55,55);p.z=clamp(p.z,-55,58);
+      continue;
+    }
+    if(n.state==='down'){
+      n.stateT-=dt;
+      p.y=0;
+      if(n.stateT<=0){n.state='getup';n.stateT=0.55;}
+      continue;
+    }
+    if(n.state==='getup'){
+      n.stateT-=dt;
+      n.mesh.rotation.x*=Math.max(0,1-dt*7);
+      n.mesh.rotation.z*=Math.max(0,1-dt*7);
+      if(n.stateT<=0){
+        n.mesh.rotation.x=0;n.mesh.rotation.z=0;n.state='walk';
+        npcFleeFrom(n,G.pos.x,G.pos.z,2.4,3.15); // limp-run away
+      }
+      continue;
+    }
+    if(n.state==='stumble'){
+      n.stateT-=dt;
+      p.x+=n.vx*dt;p.z+=n.vz*dt;
+      n.vx*=Math.max(0,1-dt*5);n.vz*=Math.max(0,1-dt*5);
+      n.mesh.rotation.x=lerp(n.mesh.rotation.x,0.58,dt*10);
+      collideTown(p,0.38);
+      animateAvatar(n.mesh,dt,1.2,null,0);
+      if(n.stateT<=0){
+        n.mesh.rotation.x=0;
+        npcFleeFrom(n,G.pos.x,G.pos.z,2.0,3.3);
+      }
+      continue;
+    }
+    if(n.state==='panic'){
+      n.stateT-=dt;
+      // steer a little around the nearest building edge by probing ahead
+      let mx=n.panicX,mz=n.panicZ;
+      const aheadX=p.x+mx*1.5,aheadZ=p.z+mz*1.5;
+      for(let j=0;j<townColliders.length;j++){
+        const c=townColliders[j];
+        if(aheadX>c.minX-0.35&&aheadX<c.maxX+0.35&&aheadZ>c.minZ-0.35&&aheadZ<c.maxZ+0.35){
+          const side=((p.x-(c.minX+c.maxX)/2)*mz-(p.z-(c.minZ+c.maxZ)/2)*mx)>=0?1:-1;
+          const tx=-mz*side,tz=mx*side;mx=tx;mz=tz;break;
+        }
+      }
+      p.x+=mx*n.speed*dt;p.z+=mz*n.speed*dt;p.y=0;
+      n.mesh.rotation.x=0;n.mesh.rotation.z=0;
+      n.mesh.rotation.y=angleLerp(n.mesh.rotation.y,Math.atan2(mx,mz),dt*10);
+      collideTown(p,0.38);
+      p.x=clamp(p.x,-55,55);p.z=clamp(p.z,-55,58);
+      animateAvatar(n.mesh,dt,n.speed,'wave',performance.now()/1000);
+      if(n.stateT<=0){n.state='walk';n.speed=n.baseSpeed;}
+      continue;
+    }
+    // normal route walking
+    n.speed=n.baseSpeed;
     const target=n.route[(n.seg+1)%4];
-    const p=n.mesh.position;
     const dx=target[0]-p.x,dz=target[1]-p.z,d=Math.hypot(dx,dz);
-    if(d<0.6){n.seg=(n.seg+1)%4;return;}
-    p.x+=dx/d*n.speed*dt;p.z+=dz/d*n.speed*dt;
+    if(d<0.6){n.seg=(n.seg+1)%4;continue;}
+    p.x+=dx/d*n.speed*dt;p.z+=dz/d*n.speed*dt;p.y=0;
+    n.mesh.rotation.x=0;n.mesh.rotation.z=0;
     n.mesh.rotation.y=angleLerp(n.mesh.rotation.y,Math.atan2(dx,dz),dt*6);
     animateAvatar(n.mesh,dt,n.speed,null,0);
-  });
-  traffic.forEach(t=>{
-    t.along+=t.lane.dir*t.speed*dt;
-    if(t.along>54)t.along=-54;if(t.along<-54)t.along=54;
-    if(t.lane.axis==='x'){
-      t.mesh.position.set(t.along,0,t.lane.fixed);
-      t.mesh.rotation.y=t.lane.dir>0?Math.PI/2:-Math.PI/2;
-    }else{
-      t.mesh.position.set(t.lane.fixed,0,t.along);
-      t.mesh.rotation.y=t.lane.dir>0?0:Math.PI;
+  }
+
+  for(let i=0;i<traffic.length;i++){
+    const t=traffic[i],p=t.mesh.position;
+    if(t.hitCooldown>0)t.hitCooldown-=dt;
+    if(t.honkCooldown>0)t.honkCooldown-=dt;
+    if(t.stateT>0)t.stateT-=dt;
+    if((t.state==='stopped'||t.state==='angry')&&t.stateT<=0){
+      t.state='drive';t.driverOut=false;
+      if(t.driverMesh)t.driverMesh.visible=false;
     }
+    let targetSpeed=(t.state==='stopped'||t.state==='angry')?0:t.baseSpeed;
+    // brake / honk for obstacles in the lane ahead (cheap forward check)
+    if(targetSpeed>0&&G.scene==='town'){
+      const fx=Math.sin(t.ry),fz=Math.cos(t.ry);
+      t._obsD=999;t._obsPlayer=false;
+      trafficObstacleCheck(t,fx,fz,G.pos.x,G.pos.z,true);
+      for(let j=0;j<npcs.length;j++){
+        const np=npcs[j].mesh.position;
+        if(Math.abs(np.x-p.x)<11&&Math.abs(np.z-p.z)<11)
+          trafficObstacleCheck(t,fx,fz,np.x,np.z,false);
+      }
+      for(let j=0;j<traffic.length;j++){
+        if(j===i)continue;
+        const op=traffic[j].mesh.position;
+        if(Math.abs(op.x-p.x)<11&&Math.abs(op.z-p.z)<11)
+          trafficObstacleCheck(t,fx,fz,op.x,op.z,false);
+      }
+      if(t._obsD<9){
+        targetSpeed*=clamp((t._obsD-3.2)/5.8,0,1);
+        if(t._obsD<6.2&&t.honkCooldown<=0){
+          t.honkCooldown=rand(1.6,3.2);
+          if(dist2d(p.x,p.z,G.pos.x,G.pos.z)<34)sfx.honk();
+          if(t._obsPlayer&&Math.random()<0.45)t.swerve=rand(-1,1)>0?1.25:-1.25;
+        }
+      }
+    }
+    t.swerve*=Math.max(0,1-dt*1.8);
+    let desiredVx,desiredVz;
+    if(t.lane.axis==='x'){
+      desiredVx=t.lane.dir*targetSpeed;
+      desiredVz=clamp((t.lane.fixed+t.swerve-p.z)*1.7,-3.2,3.2);
+    }else{
+      desiredVz=t.lane.dir*targetSpeed;
+      desiredVx=clamp((t.lane.fixed+t.swerve-p.x)*1.7,-3.2,3.2);
+    }
+    if(targetSpeed===0){desiredVx=0;desiredVz=0;}
+    // accelerate / brake toward desired velocity (impulses decay naturally)
+    let dvx=desiredVx-t.vx,dvz=desiredVz-t.vz;
+    const dv=Math.hypot(dvx,dvz),maxDv=(targetSpeed===0?13:7.5)*dt;
+    if(dv>maxDv&&dv>0.001){dvx*=maxDv/dv;dvz*=maxDv/dv;}
+    t.vx+=dvx;t.vz+=dvz;
+    p.x+=t.vx*dt;p.z+=t.vz*dt;
+    // buildings / props are solid for traffic too
+    const hit=collideCarBody(p,t.ry,carDims(t.bodyType));
+    if(hit&&hit.depth>0.02){
+      const vn=t.vx*hit.nx+t.vz*hit.nz;
+      if(vn<0){
+        t.vx-=hit.nx*vn*1.35;t.vz-=hit.nz*vn*1.35;
+        t.vx*=0.72;t.vz*=0.72;
+        if(-vn>3.5){t.damage=clamp(t.damage+(-vn)*1.4,0,100);t.state='stopped';t.stateT=Math.max(t.stateT,1.4);}
+      }
+    }
+    p.x=clamp(p.x,-55,55);p.z=clamp(p.z,-55,58);
+    t.along=t.lane.axis==='x'?p.x:p.z;
+    if(t.along>54||t.along<-54){
+      // recycle to the other end only when roughly back in lane
+      const lateral=t.lane.axis==='x'?Math.abs(p.z-t.lane.fixed):Math.abs(p.x-t.lane.fixed);
+      if(lateral<3&&t.state==='drive'){
+        t.along=t.along>54?-54:54;
+        if(t.lane.axis==='x')p.x=t.along;else p.z=t.along;
+        t.damage=0;
+      }
+    }
+    const speedNow=Math.hypot(t.vx,t.vz);
+    const laneRy=t.lane.axis==='x'?(t.lane.dir>0?Math.PI/2:-Math.PI/2):(t.lane.dir>0?0:Math.PI);
+    t.ry+=t.ryVel*dt;
+    t.ryVel*=Math.max(0,1-dt*3.2);
+    const desiredRy=speedNow>1.2?Math.atan2(t.vx,t.vz):laneRy;
+    t.ry=angleLerp(t.ry,desiredRy,dt*(speedNow>1.2?2.2:1.1));
+    t.mesh.rotation.y=t.ry;
+    t.speed=speedNow;
+    if(t.driverMesh){
+      const sideX=Math.cos(t.ry),sideZ=-Math.sin(t.ry);
+      t.driverMesh.visible=t.state==='angry';
+      if(t.state==='angry'){
+        t.driverMesh.position.set(p.x+sideX*1.65,0,p.z+sideZ*1.65);
+        t.driverMesh.rotation.y=Math.atan2(G.pos.x-p.x,G.pos.z-p.z);
+        animateAvatar(t.driverMesh,dt,0,'wave',performance.now()/1000);
+      }
+    }
+  }
+  resolveTrafficPairs(dt);
+  updateTrafficPedestrianHits(dt);
+}
+
+/* ============================================================
+   GTA-style collisions, wanted level & police
+   Cheap checks only: squared-distance broadphase, OBB SAT for
+   nearby cars, no allocations in the hot loops (scratch objects).
+   ============================================================ */
+function carDims(bodyType){return CAR_BODY_DIMS[bodyType]||CAR_BODY_DIMS['セダン'];}
+function carMass(bodyType){const d=carDims(bodyType);return d.w*d.l;}
+function collideWithList(pos,r,list){
+  for(let i=0;i<list.length;i++){
+    const c=list[i];
+    const nx=clamp(pos.x,c.minX,c.maxX),nz=clamp(pos.z,c.minZ,c.maxZ);
+    const dx=pos.x-nx,dz=pos.z-nz,d2=dx*dx+dz*dz;
+    if(d2<r*r){
+      if(d2>0.0001){const d=Math.sqrt(d2);pos.x=nx+dx/d*r;pos.z=nz+dz/d*r;}
+      else{
+        const left=pos.x-c.minX,right=c.maxX-pos.x,top=pos.z-c.minZ,bot=c.maxZ-pos.z;
+        const m=Math.min(left,right,top,bot);
+        if(m===left)pos.x=c.minX-r;else if(m===right)pos.x=c.maxX+r;
+        else if(m===top)pos.z=c.minZ-r;else pos.z=c.maxZ+r;
+      }
+    }
+  }
+}
+function collideTown(pos,r){collideWithList(pos,r,townColliders);}
+/* Oriented car body vs town AABBs. Resolves position, returns the
+   deepest contact {nx,nz,depth} (normal points out of the building). */
+const _bodyHit={nx:0,nz:0,depth:0};
+function collideCarBody(pos,ry,dims){
+  const ux=Math.sin(ry),uz=Math.cos(ry),vx=Math.cos(ry),vz=-Math.sin(ry);
+  const hl=dims.l/2,hw=dims.w/2,reach=hl+hw+0.4;
+  let bestDepth=0,bestNx=0,bestNz=0;
+  for(let pass=0;pass<2;pass++){
+    let moved=false;
+    for(let i=0;i<townColliders.length;i++){
+      const c=townColliders[i];
+      const cx=(c.minX+c.maxX)/2,cz=(c.minZ+c.maxZ)/2;
+      const hx=(c.maxX-c.minX)/2,hz=(c.maxZ-c.minZ)/2;
+      const dx=pos.x-cx,dz=pos.z-cz;
+      if(Math.abs(dx)>hx+reach||Math.abs(dz)>hz+reach)continue;
+      let minOverlap=Infinity,minNx=0,minNz=0, separated=false;
+      for(let a=0;a<4;a++){
+        let ax,az;
+        if(a===0){ax=1;az=0;}else if(a===1){ax=0;az=1;}
+        else if(a===2){ax=ux;az=uz;}else{ax=vx;az=vz;}
+        const rCar=hl*Math.abs(ax*ux+az*uz)+hw*Math.abs(ax*vx+az*vz);
+        const rBox=hx*Math.abs(ax)+hz*Math.abs(az);
+        const dist=dx*ax+dz*az;
+        const overlap=rCar+rBox-Math.abs(dist);
+        if(overlap<=0){separated=true;break;}
+        if(overlap<minOverlap){
+          minOverlap=overlap;
+          const sign=dist>=0?1:-1;
+          minNx=ax*sign;minNz=az*sign;
+        }
+      }
+      if(separated||minOverlap===Infinity)continue;
+      pos.x+=minNx*minOverlap;pos.z+=minNz*minOverlap;moved=true;
+      if(minOverlap>bestDepth){bestDepth=minOverlap;bestNx=minNx;bestNz=minNz;}
+    }
+    if(!moved)break;
+  }
+  if(bestDepth<=0)return null;
+  _bodyHit.nx=bestNx;_bodyHit.nz=bestNz;_bodyHit.depth=bestDepth;
+  return _bodyHit;
+}
+/* OBB vs OBB. Returns scratch {nx,nz,depth}, normal from B toward A. */
+const _obbHit={nx:0,nz:0,depth:0};
+function obbVsObb(ax,az,aRy,aDims,bx,bz,bRy,bDims){
+  const dx=ax-bx,dz=az-bz;
+  const aUx=Math.sin(aRy),aUz=Math.cos(aRy),aVx=Math.cos(aRy),aVz=-Math.sin(aRy);
+  const bUx=Math.sin(bRy),bUz=Math.cos(bRy),bVx=Math.cos(bRy),bVz=-Math.sin(bRy);
+  const aHl=aDims.l/2,aHw=aDims.w/2,bHl=bDims.l/2,bHw=bDims.w/2;
+  let minOverlap=Infinity,minNx=0,minNz=0;
+  for(let a=0;a<4;a++){
+    let axisX,axisZ;
+    if(a===0){axisX=aUx;axisZ=aUz;}else if(a===1){axisX=aVx;axisZ=aVz;}
+    else if(a===2){axisX=bUx;axisZ=bUz;}else{axisX=bVx;axisZ=bVz;}
+    const rA=aHl*Math.abs(axisX*aUx+axisZ*aUz)+aHw*Math.abs(axisX*aVx+axisZ*aVz);
+    const rB=bHl*Math.abs(axisX*bUx+axisZ*bUz)+bHw*Math.abs(axisX*bVx+axisZ*bVz);
+    const dist=dx*axisX+dz*axisZ;
+    const overlap=rA+rB-Math.abs(dist);
+    if(overlap<=0)return null;
+    if(overlap<minOverlap){
+      minOverlap=overlap;
+      const sign=dist>=0?1:-1;
+      minNx=axisX*sign;minNz=axisZ*sign;
+    }
+  }
+  _obbHit.nx=minNx;_obbHit.nz=minNz;_obbHit.depth=minOverlap;
+  return _obbHit;
+}
+/* Circle (pedestrian/prop) vs oriented car body. Scratch result;
+   normal points from the car toward the circle. */
+const _circleHit={nx:0,nz:0,depth:0,forward:0,right:0};
+function circleVsCar(px,pz,r,carX,carZ,ry,dims){
+  const ux=Math.sin(ry),uz=Math.cos(ry),vx=Math.cos(ry),vz=-Math.sin(ry);
+  const dx=px-carX,dz=pz-carZ;
+  const forward=dx*ux+dz*uz,right=dx*vx+dz*vz;
+  const hl=dims.l/2,hw=dims.w/2;
+  const cf=clamp(forward,-hl,hl),cr=clamp(right,-hw,hw);
+  let lf=forward-cf,lr=right-cr;
+  const d2=lf*lf+lr*lr;
+  if(d2>r*r)return null;
+  let depth,nf,nr;
+  if(d2>0.000001){
+    const d=Math.sqrt(d2);depth=r-d;nf=lf/d;nr=lr/d;
+  }else{
+    // centre inside the body: exit through the nearest side
+    const exitF=hl-Math.abs(forward),exitR=hw-Math.abs(right);
+    if(exitF<exitR){depth=exitF+r;nf=forward>=0?1:-1;nr=0;}
+    else{depth=exitR+r;nf=0;nr=right>=0?1:-1;}
+  }
+  _circleHit.nx=ux*nf+vx*nr;_circleHit.nz=uz*nf+vz*nr;
+  _circleHit.depth=depth;_circleHit.forward=forward;_circleHit.right=right;
+  return _circleHit;
+}
+function witnessNear(x,z,radius){
+  const r2=radius*radius;
+  for(let i=0;i<npcs.length;i++){
+    const n=npcs[i];
+    if(n.state==='down'||n.state==='airborne')continue;
+    const p=n.mesh.position,dx=p.x-x,dz=p.z-z;
+    if(dx*dx+dz*dz<r2)return true;
+  }
+  for(let i=0;i<traffic.length;i++){
+    const p=traffic[i].mesh.position,dx=p.x-x,dz=p.z-z;
+    if(dx*dx+dz*dz<r2)return true;
+  }
+  for(const id in remotePlayers){
+    const rp=remotePlayers[id];
+    if(rp.scene!=='town')continue;
+    const dx=rp.pos.x-x,dz=rp.pos.z-z;
+    if(dx*dx+dz*dz<r2)return true;
+  }
+  return false;
+}
+function panicNearby(x,z,radius,except){
+  const r2=radius*radius;
+  for(let i=0;i<npcs.length;i++){
+    const n=npcs[i];
+    if(n===except||n.state==='airborne'||n.state==='down'||n.state==='getup')continue;
+    const p=n.mesh.position,dx=p.x-x,dz=p.z-z;
+    if(dx*dx+dz*dz<r2)npcFleeFrom(n,x,z,rand(1.8,2.8),3.5);
+  }
+}
+
+/* ---------- wanted level & police ---------- */
+const WANTED={heat:0,level:0,lastCrime:-999,elapsed:0,bustTimer:0,
+  caughtCooldown:0,spawnTimer:0,sirenTimer:0,sirenHigh:false,
+  lastTownX:3,lastTownZ:9,police:[],hudCache:'',hudTimer:0};
+function updateWantedHud(force){
+  const hud=$('wantedHud');if(!hud)return;
+  if(!force&&WANTED.hudTimer>0)return;
+  WANTED.hudTimer=0.2;
+  if(WANTED.level<=0){hud.classList.add('hidden');WANTED.hudCache='';return;}
+  let nearest=999;
+  for(let i=0;i<WANTED.police.length;i++){
+    const p=WANTED.police[i];
+    if(!p.active)continue;
+    const d=dist2d(p.mesh.position.x,p.mesh.position.z,G.pos.x,G.pos.z);
+    if(d<nearest)nearest=d;
+  }
+  const sub=G.scene!=='town'?'身を隠している…':
+    nearest<9?'警察が近い！止まると捕まる':
+    nearest<24?'警察が追ってきている':'逃げ切れそう…';
+  const stars='★'.repeat(WANTED.level)+'☆'.repeat(3-WANTED.level);
+  const html='🚨 '+stars+'<span class="wantedSub">'+sub+'</span>';
+  if(WANTED.hudCache!==html){WANTED.hudCache=html;hud.innerHTML=html;}
+  hud.classList.remove('hidden');
+}
+function addCrime(points,reason,witnessed){
+  if(!G.started||WANTED.caughtCooldown>0)return;
+  let pts=points;
+  if(witnessed===false)pts*=0.35;
+  // police already watching make it worse
+  for(let i=0;i<WANTED.police.length;i++){
+    const p=WANTED.police[i];
+    if(p.active&&dist2d(p.mesh.position.x,p.mesh.position.z,G.pos.x,G.pos.z)<30){pts*=1.25;break;}
+  }
+  const before=WANTED.level;
+  WANTED.heat=clamp(WANTED.heat+pts,0,3.4);
+  WANTED.level=WANTED.heat<=0.02?0:clamp(Math.ceil(WANTED.heat),1,3);
+  WANTED.lastCrime=WANTED.elapsed;
+  WANTED.bustTimer=0;
+  if(WANTED.level>before){
+    toast('🚨 指名手配 '+'★'.repeat(WANTED.level)+'（'+reason+'）警察が追ってくる！',3800);
+    sfx.honk();setTimeout(()=>sfx.siren(true),180);
+    WANTED.spawnTimer=0;
+  }
+  updateWantedHud(true);
+}
+function clearWanted(announce){
+  const had=WANTED.level>0;
+  WANTED.heat=0;WANTED.level=0;WANTED.bustTimer=0;
+  WANTED.police.forEach(p=>{p.active=false;p.mesh.visible=false;});
+  updateWantedHud(true);
+  if(had&&announce)toast('😮‍💨 警察を振り切った！指名手配が解除された',3600);
+}
+function makePoliceCar(){
+  const mesh=makeCarMesh(0xf4f6f8,'セダン');
+  // black doors stripe + red/blue light bar
+  box(1.92,0.34,2.0,0x1d2733,0,0.72,-0.15,mesh);
+  const bar=box(1.35,0.16,0.42,0x22242a,0,1.62,-0.25,mesh);
+  const redMat=new THREE.MeshBasicMaterial({color:0xff2a2a});
+  const blueMat=new THREE.MeshBasicMaterial({color:0x2a6bff});
+  const red=box(0.58,0.2,0.4,0xff2a2a,-0.34,1.66,-0.25,mesh,false);
+  const blue=box(0.58,0.2,0.4,0x2a6bff,0.34,1.66,-0.25,mesh,false);
+  red.material=redMat;blue.material=blueMat;
+  const label=labelSprite('🚓 警察',0.72,'rgba(20,35,70,0.82)');
+  label.position.y=2.45;mesh.add(label);
+  mesh.visible=false;
+  return{mesh,bodyType:'セダン',ry:0,ryVel:0,vx:0,vz:0,damage:0,
+    active:false,hitCooldown:0,honkCooldown:0,state:'chase',stateT:0,
+    redMat,blueMat,flashT:rand(0,1)};
+}
+const POLICE_SPAWNS=[
+  [-46,2.3],[46,-2.3],[2.3,-46],[-2.3,42],[-46,-27.3],[46,-27.3],
+  [-25,-46],[26,42],[-46,28.3],[46,28.3],[26,-46],[-25,42]
+];
+function spawnPolice(){
+  let p=null;
+  for(let i=0;i<WANTED.police.length;i++)if(!WANTED.police[i].active){p=WANTED.police[i];break;}
+  if(!p){
+    if(WANTED.police.length>=3)return;
+    p=makePoliceCar();WANTED.police.push(p);
+  }
+  let best=null,bestScore=-1;
+  for(let i=0;i<POLICE_SPAWNS.length;i++){
+    const s=POLICE_SPAWNS[i];
+    const d=dist2d(s[0],s[1],WANTED.lastTownX,WANTED.lastTownZ);
+    const score=d>24&&d<58?d+rand(0,14):-1;
+    if(score>bestScore){bestScore=score;best=s;}
+  }
+  if(!best)best=POLICE_SPAWNS[randi(0,POLICE_SPAWNS.length-1)];
+  p.mesh.position.set(best[0],0,best[1]);
+  p.ry=Math.atan2(WANTED.lastTownX-best[0],WANTED.lastTownZ-best[1]);
+  p.mesh.rotation.y=p.ry;
+  p.vx=Math.sin(p.ry)*7;p.vz=Math.cos(p.ry)*7;
+  p.ryVel=0;p.damage=0;p.active=true;p.mesh.visible=true;
+}
+function caughtByPolice(){
+  const fine=Math.min(30000,4000+WANTED.level*5000+Math.round(WANTED.heat*2000));
+  const wasVan=G.inCar&&G.vehicle&&G.vehicle.kind==='van';
+  if(G.inCar)exitVehicle();
+  if(wasVan)parkVan();
+  clearWanted(false);
+  WANTED.caughtCooldown=6;
+  S.money-=fine;
+  S.energy=clamp(S.energy-8,0,100);
+  G.knock=null;
+  G.scene='town';
+  const home=placeById.home,dp=doorPos(home);
+  G.pos.set(dp.x+2.2,0,dp.z+2.2);G.pos.y=0;G.vy=0;G.onGround=true;
+  G.ry=dp.ry;G.camYaw=dp.ry+Math.PI;
+  if(playerMeshHolder.mesh){
+    playerMeshHolder.mesh.visible=true;
+    playerMeshHolder.mesh.rotation.x=0;playerMeshHolder.mesh.rotation.z=0;
+  }
+  spawnPlayerCar('home');
+  advanceTime(60);
+  saveGame();updateHUD();updateCarHud();sendPresenceSoon();
+  toast('🚓 捕まった…罰金 '+yen(fine)+' を払って、自宅前に戻された',5200);
+  sfx.bad();
+}
+function updatePolice(dt){
+  if(WANTED.level<=0){
+    let any=false;
+    WANTED.police.forEach(p=>{if(p.active){p.active=false;p.mesh.visible=false;any=true;}});
+    if(any)updateWantedHud();
+    return;
+  }
+  if(G.scene==='town'){WANTED.lastTownX=G.pos.x;WANTED.lastTownZ=G.pos.z;}
+  const desiredCount=WANTED.level; // ★1=1台 ★2=2台 ★3=3台
+  let activeCount=0;
+  WANTED.police.forEach(p=>{if(p.active)activeCount++;});
+  WANTED.spawnTimer-=dt;
+  if(activeCount<desiredCount&&WANTED.spawnTimer<=0){
+    spawnPolice();WANTED.spawnTimer=2.2;
+  }
+  // siren
+  WANTED.sirenTimer-=dt;
+  if(WANTED.sirenTimer<=0){
+    WANTED.sirenTimer=0.42;WANTED.sirenHigh=!WANTED.sirenHigh;
+    let nearest=999;
+    WANTED.police.forEach(p=>{
+      if(p.active)nearest=Math.min(nearest,
+        dist2d(p.mesh.position.x,p.mesh.position.z,WANTED.lastTownX,WANTED.lastTownZ));
+    });
+    if(nearest<48&&G.scene==='town')sfx.siren(WANTED.sirenHigh);
+  }
+  const maxSpeed=14.5+WANTED.level*1.6; // below a sports car: escape is possible
+  for(let i=0;i<WANTED.police.length;i++){
+    const p=WANTED.police[i];
+    if(!p.active)continue;
+    if(p.hitCooldown>0)p.hitCooldown-=dt;
+    if(p.honkCooldown>0)p.honkCooldown-=dt;
+    const pos=p.mesh.position;
+    // flashing light bar
+    p.flashT+=dt*7;
+    const phase=Math.sin(p.flashT)>0;
+    p.redMat.color.setHex(phase?0xff2a2a:0x661111);
+    p.blueMat.color.setHex(phase?0x113366:0x2a6bff);
+    // target: predicted player position (last town spot while indoors)
+    let tx=WANTED.lastTownX,tz=WANTED.lastTownZ;
+    if(G.scene==='town'&&G.inCar&&G.vehicle){
+      tx+=Math.sin(G.vehicle.ry)*G.vehicle.speed*0.35;
+      tz+=Math.cos(G.vehicle.ry)*G.vehicle.speed*0.35;
+    }
+    let dx=tx-pos.x,dz=tz-pos.z;
+    const dist=Math.hypot(dx,dz);
+    // steer around buildings: probe ahead, veer sideways if blocked
+    const speedNow=Math.hypot(p.vx,p.vz);
+    if(speedNow>2){
+      const probeX=pos.x+p.vx/speedNow*4.2,probeZ=pos.z+p.vz/speedNow*4.2;
+      for(let j=0;j<townColliders.length;j++){
+        const c=townColliders[j];
+        if(probeX>c.minX-1&&probeX<c.maxX+1&&probeZ>c.minZ-1&&probeZ<c.maxZ+1){
+          const side=((pos.x-(c.minX+c.maxX)/2)*dz-(pos.z-(c.minZ+c.maxZ)/2)*dx)>=0?1:-1;
+          const px=-dz*side,pz=dx*side;
+          dx+=px*0.9;dz+=pz*0.9;
+          break;
+        }
+      }
+    }
+    const dl=Math.max(0.001,Math.hypot(dx,dz));
+    const wantSpeed=G.scene!=='town'?0:
+      dist<4.2?clamp(dist*1.5,0,5):maxSpeed;
+    const desiredVx=dx/dl*wantSpeed,desiredVz=dz/dl*wantSpeed;
+    let dvx=desiredVx-p.vx,dvz=desiredVz-p.vz;
+    const dv=Math.hypot(dvx,dvz),maxDv=10.5*dt;
+    if(dv>maxDv&&dv>0.001){dvx*=maxDv/dv;dvz*=maxDv/dv;}
+    p.vx+=dvx;p.vz+=dvz;
+    pos.x+=p.vx*dt;pos.z+=p.vz*dt;
+    const hit=collideCarBody(pos,p.ry,carDims(p.bodyType));
+    if(hit&&hit.depth>0.02){
+      const vn=p.vx*hit.nx+p.vz*hit.nz;
+      if(vn<0){
+        p.vx-=hit.nx*vn*1.3;p.vz-=hit.nz*vn*1.3;
+        p.vx*=0.75;p.vz*=0.75;
+        if(-vn>4)p.damage=clamp(p.damage+(-vn)*1.2,0,100);
+      }
+    }
+    pos.x=clamp(pos.x,-55,55);pos.z=clamp(pos.z,-55,58);
+    p.ry+=p.ryVel*dt;p.ryVel*=Math.max(0,1-dt*3.2);
+    if(speedNow>0.8)p.ry=angleLerp(p.ry,Math.atan2(p.vx,p.vz),dt*3.4);
+    p.mesh.rotation.y=p.ry;
+    // police vs pedestrians (their fault, no wanted for the player)
+    if(speedNow>2.2){
+      for(let j=0;j<npcs.length;j++){
+        const n=npcs[j];
+        if(n.hitCooldown>0||n.state==='airborne'||n.state==='down')continue;
+        const np=n.mesh.position;
+        const ddx=np.x-pos.x,ddz=np.z-pos.z;
+        if(ddx*ddx+ddz*ddz>16)continue;
+        if(circleVsCar(np.x,np.z,0.42,pos.x,pos.z,p.ry,carDims(p.bodyType))){
+          knockNPC(n,p.vx,p.vz,speedNow,'police');
+          p.vx*=0.82;p.vz*=0.82;
+        }
+      }
+    }
+  }
+  resolveVehiclePairs(dt);
+  // bust check: stopped / pinned near police
+  if(G.scene==='town'&&WANTED.caughtCooldown<=0){
+    let nearest=999;
+    WANTED.police.forEach(p=>{
+      if(p.active)nearest=Math.min(nearest,
+        dist2d(p.mesh.position.x,p.mesh.position.z,G.pos.x,G.pos.z));
+    });
+    const playerSpeed=G.inCar&&G.vehicle?
+      Math.hypot(Math.sin(G.vehicle.ry)*G.vehicle.speed+(G.vehicle.impulseVx||0),
+                 Math.cos(G.vehicle.ry)*G.vehicle.speed+(G.vehicle.impulseVz||0)):
+      (G.knock?Math.hypot(G.knock.vx,G.knock.vz):moveSpeedNow);
+    if(nearest<4.8&&playerSpeed<1.7){
+      WANTED.bustTimer+=dt*(nearest<3.2?1.6:1);
+      if(WANTED.bustTimer>0.35&&WANTED.bustTimer-dt<=0.35)
+        toast('🚓 警察に囲まれている！動かないと捕まる！',2400);
+      if(WANTED.bustTimer>=1.25){caughtByPolice();return;}
+    }else{
+      WANTED.bustTimer=Math.max(0,WANTED.bustTimer-dt*1.8);
+    }
+  }
+  updateWantedHud();
+}
+function updateWanted(dt){
+  WANTED.elapsed+=dt;
+  if(WANTED.hudTimer>0)WANTED.hudTimer-=dt;
+  if(WANTED.caughtCooldown>0)WANTED.caughtCooldown-=dt;
+  if(WANTED.level>0){
+    const sinceCrime=WANTED.elapsed-WANTED.lastCrime;
+    if(sinceCrime>11){
+      // evading / hiding cools things down; indoors is faster
+      const rate=G.scene!=='town'?1/13:1/20;
+      WANTED.heat-=dt*rate;
+      if(WANTED.heat<=0.02){clearWanted(true);}
+      else WANTED.level=clamp(Math.ceil(WANTED.heat),1,3);
+    }
+  }
+  updatePolice(dt);
+}
+
+/* ---------- knockable props (traffic cones) ---------- */
+const props=[];
+(function makeProps(){
+  const spots=[
+    [-7.5,-7.5],[7.5,-7.5],[-7.5,7.5],[7.5,7.5],
+    [-7.5,-21],[7.5,-21],[-21,7.5],[21,-7.5],
+    [-7.5,22],[7.5,30],[12,11],[21,11],
+    [9,20],[25,20],[-11,-11],[11,-21],[-29,-7.5],[29,7.5]
+  ];
+  spots.forEach(([x,z])=>{
+    const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+    const cone=new THREE.Mesh(new THREE.ConeGeometry(0.34,0.82,14),mat(0xe8641e));
+    cone.position.y=0.46;cone.castShadow=true;g.add(cone);
+    const stripe=new THREE.Mesh(new THREE.CylinderGeometry(0.21,0.27,0.2,14),mat(0xffffff));
+    stripe.position.y=0.48;g.add(stripe);
+    box(0.62,0.08,0.62,0xc74f16,0,0.04,0,g);
+    props.push({mesh:g,homeX:x,homeZ:z,vx:0,vz:0,vy:0,spinX:0,spinZ:0,
+      state:'idle',stateT:0,hitCooldown:0});
   });
+})();
+function updateProps(dt){
+  for(let i=0;i<props.length;i++){
+    const pr=props[i],p=pr.mesh.position;
+    if(pr.hitCooldown>0)pr.hitCooldown-=dt;
+    if(pr.state==='idle')continue;
+    pr.stateT+=dt;
+    if(pr.state==='flying'){
+      pr.vy-=17*dt;
+      p.x+=pr.vx*dt;p.z+=pr.vz*dt;p.y+=pr.vy*dt;
+      pr.mesh.rotation.x+=pr.spinX*dt;
+      pr.mesh.rotation.z+=pr.spinZ*dt;
+      if(p.y<=0){
+        p.y=0;
+        if(pr.vy<-4){pr.vy*=-0.32;pr.vx*=0.55;pr.vz*=0.55;}
+        else{pr.state='settled';pr.stateT=0;}
+      }
+    }else if(pr.state==='settled'){
+      pr.vx*=Math.max(0,1-dt*4);pr.vz*=Math.max(0,1-dt*4);
+      p.x+=pr.vx*dt;p.z+=pr.vz*dt;p.y=0;
+      if(pr.stateT>14){ // tidy town: cones eventually return home
+        p.x=pr.homeX;p.z=pr.homeZ;p.y=0;
+        pr.mesh.rotation.set(0,0,0);pr.state='idle';
+      }
+    }
+    collideTown(p,0.3);
+    p.x=clamp(p.x,-55,55);p.z=clamp(p.z,-55,58);
+  }
+}
+function knockProp(pr,velX,velZ,impactSpeed){
+  if(pr.hitCooldown>0)return;
+  pr.hitCooldown=0.8;
+  pr.state='flying';pr.stateT=0;
+  pr.vx=velX*0.82+rand(-1,1);pr.vz=velZ*0.82+rand(-1,1);
+  pr.vy=clamp(1.6+impactSpeed*0.32,2,6.5);
+  pr.spinX=rand(-9,9);pr.spinZ=rand(-9,9);
+  sfx.thud(0.22);
+}
+
+/* ---------- damage smoke (pooled sprites) ---------- */
+const smokePool=[];
+(function makeSmoke(){
+  const c=document.createElement('canvas');c.width=c.height=96;
+  const x=c.getContext('2d');
+  const grad=x.createRadialGradient(48,48,4,48,48,46);
+  grad.addColorStop(0,'rgba(255,255,255,0.85)');
+  grad.addColorStop(0.55,'rgba(255,255,255,0.38)');
+  grad.addColorStop(1,'rgba(255,255,255,0)');
+  x.fillStyle=grad;x.fillRect(0,0,96,96);
+  const tex=new THREE.CanvasTexture(c);
+  for(let i=0;i<20;i++){
+    const m=new THREE.SpriteMaterial({map:tex,transparent:true,opacity:0,depthWrite:false});
+    const sp=new THREE.Sprite(m);
+    sp.visible=false;sp.renderOrder=15;scene.add(sp);
+    smokePool.push({sp,life:0,maxLife:1,vx:0,vy:0,vz:0,grow:1});
+  }
+})();
+let smokeCursor=0,smokeTimer=0;
+function spawnSmoke(x,y,z,dark){
+  const s=smokePool[smokeCursor];smokeCursor=(smokeCursor+1)%smokePool.length;
+  s.sp.position.set(x+rand(-0.25,0.25),y,z+rand(-0.25,0.25));
+  s.sp.material.color.setHex(dark?0x2c2f33:0xb9c0c6);
+  s.sp.scale.set(0.7,0.7,1);
+  s.sp.visible=true;
+  s.life=0;s.maxLife=rand(0.9,1.6);
+  s.vx=rand(-0.35,0.35);s.vy=rand(1.5,2.4);s.vz=rand(-0.35,0.35);
+  s.grow=rand(1.4,2.3);
+}
+function updateSmoke(dt){
+  for(let i=0;i<smokePool.length;i++){
+    const s=smokePool[i];
+    if(!s.sp.visible)continue;
+    s.life+=dt;
+    if(s.life>=s.maxLife){s.sp.visible=false;s.sp.material.opacity=0;continue;}
+    const t=s.life/s.maxLife;
+    s.sp.position.x+=s.vx*dt;s.sp.position.y+=s.vy*dt;s.sp.position.z+=s.vz*dt;
+    const sc=0.7+s.grow*t;
+    s.sp.scale.set(sc,sc,1);
+    s.sp.material.opacity=0.5*(1-t)*Math.min(1,t*6);
+  }
+  // emit from a badly damaged player car / traffic / police
+  smokeTimer-=dt;
+  if(smokeTimer>0)return;
+  smokeTimer=0.14;
+  if(G.inCar&&G.vehicle){
+    const cur=G.vehicle.kind==='van'?null:currentCarRecord();
+    const condition=cur?cur.record.condition:(G.vehicle.conditionTemp==null?100:G.vehicle.conditionTemp);
+    if(condition<38){
+      const fx=Math.sin(G.vehicle.ry),fz=Math.cos(G.vehicle.ry);
+      spawnSmoke(G.pos.x+fx*1.7,0.95,G.pos.z+fz*1.7,condition<20);
+      if(condition<20)spawnSmoke(G.pos.x+fx*1.5,1.05,G.pos.z+fz*1.5,true);
+    }
+  }
+  for(let i=0;i<traffic.length;i++){
+    const t=traffic[i];
+    if(t.damage>62&&dist2d(t.mesh.position.x,t.mesh.position.z,G.pos.x,G.pos.z)<42)
+      spawnSmoke(t.mesh.position.x,1.0,t.mesh.position.z,t.damage>82);
+  }
+  for(let i=0;i<WANTED.police.length;i++){
+    const p=WANTED.police[i];
+    if(p.active&&p.damage>62)
+      spawnSmoke(p.mesh.position.x,1.0,p.mesh.position.z,p.damage>82);
+  }
+}
+
+/* ---------- pedestrian knockdown ---------- */
+function knockNPC(n,velX,velZ,impactSpeed,source){
+  if(n.hitCooldown>0||n.state==='airborne'||n.state==='down'||n.state==='getup')return false;
+  n.hitCooldown=1.4;
+  const p=n.mesh.position;
+  const speed=Math.max(impactSpeed,Math.hypot(velX,velZ));
+  // sideways push so they don't just slide along the bonnet
+  const side=(p.x-G.pos.x)*velZ-(p.z-G.pos.z)*velX>=0?1:-1;
+  const inv=1/Math.max(0.001,Math.hypot(velX,velZ));
+  const fx=velX*inv,fz=velZ*inv;
+  const sx=-fz*side,sz=fx*side;
+  panicNearby(p.x,p.z,15,n);
+  if(speed<2.4){
+    n.state='stumble';n.stateT=0.5;
+    n.vx=fx*speed*0.7+sx*1.8;n.vz=fz*speed*0.7+sz*1.8;
+    sfx.thud(0.25);
+    if(source==='player')addCrime(0.32,'歩行者に接触',witnessNear(p.x,p.z,27));
+  }else if(speed<5.2){
+    n.state='airborne';n.stateT=0;n.bounced=false;n.downT=1.5;
+    n.vx=fx*speed*0.62+sx*1.6;n.vz=fz*speed*0.62+sz*1.6;
+    n.vy=2.8;n.spin=rand(5,8)*(side>0?1:-1);
+    sfx.thud(0.55);
+    if(source==='player')addCrime(0.72,'歩行者を跳ねた',witnessNear(p.x,p.z,29));
+  }else{
+    n.state='airborne';n.stateT=0;n.bounced=false;n.downT=2.4;
+    n.vx=fx*speed*0.78+sx*2.1;n.vz=fz*speed*0.78+sz*2.1;
+    n.vy=clamp(3.4+speed*0.34,4.2,8.2);
+    n.spin=rand(8,13)*(side>0?1:-1);
+    sfx.thud(0.95);
+    if(source==='player')addCrime(1.05,'歩行者を跳ね飛ばした',witnessNear(p.x,p.z,31));
+  }
+  return true;
+}
+function knockPlayer(velX,velZ,impactSpeed,sourceName){
+  if(G.inCar||G.scene!=='town'||G.knock)return false;
+  const speed=Math.max(impactSpeed,Math.hypot(velX,velZ));
+  if(speed<2.0)return false;
+  const inv=1/Math.max(0.001,Math.hypot(velX,velZ));
+  const fx=velX*inv,fz=velZ*inv;
+  const side=rand(-1,1)>0?1:-1;
+  G.knock={phase:speed<3.6?'stumble':'airborne',t:0,
+    vx:fx*speed*0.72-fz*side*1.4,vz:fz*speed*0.72+fx*side*1.4,
+    vy:speed<3.6?0:clamp(2.6+speed*0.3,3.4,7.4),
+    spin:rand(6,11)*side,downT:speed<3.6?0:1.5,bounced:false};
+  const loss=clamp(Math.round(speed*1.15),3,24);
+  S.energy=clamp(S.energy-loss,0,100);
+  sfx.thud(clamp(speed/11,0.3,1));
+  toast('💥 '+(sourceName||'車')+'に跳ねられた！体力-'+loss,3200);
+  updateHUD();saveGame();
+  return true;
+}
+function updatePlayerKnock(dt){
+  const k=G.knock;
+  if(!k)return false;
+  k.t+=dt;
+  const mesh=playerMeshHolder.mesh;
+  if(k.phase==='stumble'){
+    G.pos.x+=k.vx*dt;G.pos.z+=k.vz*dt;G.pos.y=0;
+    k.vx*=Math.max(0,1-dt*5);k.vz*=Math.max(0,1-dt*5);
+    if(mesh)mesh.rotation.x=lerp(mesh.rotation.x,0.62,dt*10);
+    if(k.t>0.55){k.phase='getup';k.t=0;}
+  }else if(k.phase==='airborne'){
+    k.vy-=18*dt;
+    G.pos.x+=k.vx*dt;G.pos.z+=k.vz*dt;G.pos.y+=k.vy*dt;
+    if(mesh){mesh.rotation.x+=k.spin*dt;mesh.rotation.z=Math.sin(k.t*11)*0.26;}
+    if(G.pos.y<=0){
+      G.pos.y=0;
+      if(k.vy<-7&&!k.bounced){
+        k.bounced=true;k.vy=2.0;k.vx*=0.45;k.vz*=0.45;k.spin*=0.45;sfx.thud(0.4);
+      }else{
+        k.phase='down';k.t=0;
+        if(mesh){mesh.rotation.x=(k.spin<0?-1:1)*Math.PI/2;mesh.rotation.z=0.1;}
+        sfx.thud(0.55);
+      }
+    }
+  }else if(k.phase==='down'){
+    G.pos.y=0;
+    if(k.t>=k.downT){k.phase='getup';k.t=0;}
+  }else if(k.phase==='getup'){
+    if(mesh){
+      mesh.rotation.x*=Math.max(0,1-dt*7);
+      mesh.rotation.z*=Math.max(0,1-dt*7);
+    }
+    if(k.t>0.55){
+      if(mesh){mesh.rotation.x=0;mesh.rotation.z=0;}
+      G.knock=null;G.vy=0;G.onGround=true;
+      return false;
+    }
+  }
+  collideTown(G.pos,0.42);
+  G.pos.x=clamp(G.pos.x,-56,56);G.pos.z=clamp(G.pos.z,-56,59);
+  if(mesh){
+    mesh.position.copy(G.pos);mesh.rotation.y=G.ry;
+    animateAvatar(mesh,dt,0,null,0);
+  }
+  moveSpeedNow=0;
+  return true;
+}
+
+/* ---------- vehicle-vs-vehicle / pedestrian resolution ---------- */
+function damagePlayerCar(amount,impactSpeed){
+  if(!G.vehicle||amount<=0)return;
+  if(G.vehicle.kind==='van'){
+    const before=G.vehicle.conditionTemp==null?100:G.vehicle.conditionTemp;
+    G.vehicle.conditionTemp=clamp(before-amount,5,100);
+    return;
+  }
+  const cur=currentCarRecord();
+  if(!cur)return;
+  const before=cur.record.condition;
+  cur.record.condition=clamp(before-amount,5,100);
+  if(before>=38&&cur.record.condition<38)
+    toast('🔧 車がかなり傷んだ…煙が出ている。整備しよう',3600);
+  else if(before>=18&&cur.record.condition<18)
+    toast('⚠️ 車がボロボロだ！走りも悪くなっている',3600);
+  if(impactSpeed>5)saveGame();
+  updateCarHud();
+}
+function trafficAngry(t,impactSpeed){
+  if(impactSpeed>6.5){
+    t.state='angry';t.stateT=3.6;
+    if(!t.driverMesh){
+      t.driverMesh=makeAvatar(pick(CLOTH_COLORS),null,false);
+      t.driverMesh.visible=false;
+    }
+    t.driverOut=true;
+  }else if(impactSpeed>3){
+    t.state='stopped';t.stateT=Math.max(t.stateT,1.5);
+  }
+  if(t.honkCooldown<=0){t.honkCooldown=rand(1.8,3);sfx.honk();}
+}
+function resolveVehiclePair(a,b){
+  const ap=a.mesh.position,bp=b.mesh.position;
+  const dx=ap.x-bp.x,dz=ap.z-bp.z;
+  if(dx*dx+dz*dz>64)return;
+  const hit=obbVsObb(ap.x,ap.z,a.ry,carDims(a.bodyType),
+                     bp.x,bp.z,b.ry,carDims(b.bodyType));
+  if(!hit)return;
+  const nx=hit.nx,nz=hit.nz,depth=hit.depth;
+  const ma=carMass(a.bodyType),mb=carMass(b.bodyType),total=ma+mb;
+  ap.x+=nx*depth*(mb/total);ap.z+=nz*depth*(mb/total);
+  bp.x-=nx*depth*(ma/total);bp.z-=nz*depth*(ma/total);
+  const rvx=a.vx-b.vx,rvz=a.vz-b.vz;
+  const rvn=rvx*nx+rvz*nz;
+  if(rvn<0){
+    const closing=-rvn;
+    const restitution=closing>7?0.42:0.28;
+    const impulse=-(1+restitution)*rvn/total;
+    a.vx+=nx*impulse*mb;a.vz+=nz*impulse*mb;
+    b.vx-=nx*impulse*ma;b.vz-=nz*impulse*ma;
+    // tangential friction + a little spin
+    const tx=-nz,tz=nx;
+    const rvt=(a.vx-b.vx)*tx+(a.vz-b.vz)*tz;
+    a.vx-=tx*rvt*0.12*(mb/total);a.vz-=tz*rvt*0.12*(mb/total);
+    b.vx+=tx*rvt*0.12*(ma/total);b.vz+=tz*rvt*0.12*(ma/total);
+    a.ryVel=clamp(a.ryVel+rvt*0.035,-1.4,1.4);
+    b.ryVel=clamp(b.ryVel-rvt*0.035,-1.4,1.4);
+    if(closing>2.6){
+      a.damage=clamp((a.damage||0)+closing*1.15,0,100);
+      b.damage=clamp((b.damage||0)+closing*1.15,0,100);
+      if(a.state!==undefined&&a.lane)trafficAngry(a,closing);
+      if(b.state!==undefined&&b.lane)trafficAngry(b,closing);
+      if(dist2d(ap.x,ap.z,G.pos.x,G.pos.z)<36)sfx.thud(clamp(closing/12,0.25,1));
+    }
+  }
+}
+function resolveTrafficPairs(dt){
+  for(let i=0;i<traffic.length;i++)
+    for(let j=i+1;j<traffic.length;j++)
+      resolveVehiclePair(traffic[i],traffic[j]);
+}
+function resolveVehiclePairs(dt){
+  // police vs traffic / police (player contact is resolved in driving)
+  for(let i=0;i<WANTED.police.length;i++){
+    const p=WANTED.police[i];
+    if(!p.active)continue;
+    for(let j=0;j<traffic.length;j++)resolveVehiclePair(p,traffic[j]);
+    for(let j=i+1;j<WANTED.police.length;j++)
+      if(WANTED.police[j].active)resolveVehiclePair(p,WANTED.police[j]);
+  }
+}
+function updateTrafficPedestrianHits(dt){
+  if(G.scene!=='town')return;
+  for(let i=0;i<traffic.length;i++){
+    const t=traffic[i],p=t.mesh.position;
+    const speed=Math.hypot(t.vx,t.vz);
+    if(speed<1.4)continue;
+    for(let j=0;j<npcs.length;j++){
+      const n=npcs[j];
+      if(n.hitCooldown>0||n.state==='airborne'||n.state==='down'||n.state==='getup')continue;
+      const np=n.mesh.position;
+      const dx=np.x-p.x,dz=np.z-p.z;
+      if(dx*dx+dz*dz>18)continue;
+      if(circleVsCar(np.x,np.z,0.42,p.x,p.z,t.ry,carDims(t.bodyType))){
+        knockNPC(n,t.vx,t.vz,speed,'traffic');
+        t.vx*=0.55;t.vz*=0.55;
+        t.state='stopped';t.stateT=Math.max(t.stateT,1.6);
+        if(t.honkCooldown<=0){t.honkCooldown=2;sfx.honk();}
+      }
+    }
+    // traffic vs player on foot
+    if(!G.inCar&&!G.knock){
+      const dx=G.pos.x-p.x,dz=G.pos.z-p.z;
+      if(dx*dx+dz*dz<18&&circleVsCar(G.pos.x,G.pos.z,0.42,p.x,p.z,t.ry,carDims(t.bodyType))){
+        if(knockPlayer(t.vx,t.vz,speed,'車')){
+          t.vx*=0.5;t.vz*=0.5;t.state='stopped';t.stateT=Math.max(t.stateT,1.8);
+        }
+      }
+    }
+  }
+  // police vs player on foot (knockdown; bust logic runs separately)
+  if(!G.inCar&&!G.knock){
+    for(let i=0;i<WANTED.police.length;i++){
+      const p=WANTED.police[i];
+      if(!p.active)continue;
+      const speed=Math.hypot(p.vx,p.vz);
+      if(speed<2.4)continue;
+      const pos=p.mesh.position;
+      const dx=G.pos.x-pos.x,dz=G.pos.z-pos.z;
+      if(dx*dx+dz*dz<18&&circleVsCar(G.pos.x,G.pos.z,0.42,pos.x,pos.z,p.ry,carDims(p.bodyType))){
+        knockPlayer(p.vx,p.vz,speed,'パトカー');
+        p.vx*=0.55;p.vz*=0.55;
+      }
+    }
+  }
+  // remote players' cars vs local player on foot (local visual knockdown)
+  if(!G.inCar&&!G.knock){
+    for(const id in remotePlayers){
+      const rp=remotePlayers[id];
+      if(rp.scene!=='town'||!rp.inCar||!rp.carMesh)continue;
+      const pos=rp.carMesh.position;
+      const dx=G.pos.x-pos.x,dz=G.pos.z-pos.z;
+      if(dx*dx+dz*dz>18)continue;
+      const body=rp.carMesh.userData.bodyType||'セダン';
+      if(circleVsCar(G.pos.x,G.pos.z,0.42,pos.x,pos.z,rp.carMesh.rotation.y,carDims(body))){
+        const vx=rp.velX||0,vz=rp.velZ||0;
+        knockPlayer(vx,vz,Math.hypot(vx,vz),'友達の車');
+      }
+    }
+  }
+}
+function playerVehicleVelocity(out){
+  const v=G.vehicle;
+  out.x=Math.sin(v.ry)*v.speed+(v.impulseVx||0);
+  out.z=Math.cos(v.ry)*v.speed+(v.impulseVz||0);
+  return out;
+}
+const _pv={x:0,z:0};
+function setPlayerVehicleVelocity(vx,vz){
+  const v=G.vehicle;
+  const fx=Math.sin(v.ry),fz=Math.cos(v.ry);
+  v.speed=vx*fx+vz*fz;
+  v.impulseVx=vx-fx*v.speed;
+  v.impulseVz=vz-fz*v.speed;
+}
+const _pc={pvx:0,pvz:0,dims:null,mass:8};
+function considerPlayerVehicle(mesh,ry,bodyType,otherVx,otherVz,immovable,kind,ref){
+  const v=G.vehicle;
+  const op=mesh.position;
+  const dx=G.pos.x-op.x,dz=G.pos.z-op.z;
+  if(dx*dx+dz*dz>72)return;
+  const hit=obbVsObb(G.pos.x,G.pos.z,v.ry,_pc.dims,op.x,op.z,ry,carDims(bodyType));
+  if(!hit)return;
+  const nx=hit.nx,nz=hit.nz,depth=hit.depth;
+  const otherMass=carMass(bodyType),total=_pc.mass+otherMass;
+  if(immovable){
+    G.pos.x+=nx*depth;G.pos.z+=nz*depth;
+  }else{
+    G.pos.x+=nx*depth*(otherMass/total);
+    G.pos.z+=nz*depth*(otherMass/total);
+    op.x-=nx*depth*(_pc.mass/total);
+    op.z-=nz*depth*(_pc.mass/total);
+  }
+  let pvx=_pc.pvx,pvz=_pc.pvz;
+  const rvx=pvx-otherVx,rvz=pvz-otherVz;
+  const rvn=rvx*nx+rvz*nz;
+  let closing=0;
+  if(rvn<0){
+    closing=-rvn;
+    const restitution=closing>7?0.44:0.3;
+    if(immovable){
+      pvx-=nx*(1+restitution)*rvn;
+      pvz-=nz*(1+restitution)*rvn;
+      pvx*=0.82;pvz*=0.82;
+    }else{
+      const impulse=-(1+restitution)*rvn/total;
+      pvx+=nx*impulse*otherMass;pvz+=nz*impulse*otherMass;
+      otherVx-=nx*impulse*_pc.mass;otherVz-=nz*impulse*_pc.mass;
+    }
+    const tx=-nz,tz=nx;
+    const rvt=(pvx-otherVx)*tx+(pvz-otherVz)*tz;
+    pvx-=tx*rvt*0.14;pvz-=tz*rvt*0.14;
+    v.spinVel=clamp((v.spinVel||0)+rvt*0.045,-1.6,1.6);
+    if(closing>2.4){
+      sfx.thud(clamp(closing/12,0.3,1));
+      damagePlayerCar(closing*1.25,closing);
+      panicNearby(G.pos.x,G.pos.z,13,null);
+      if(closing>6.5)
+        addCrime(0.55,'大きな事故を起こした',witnessNear(G.pos.x,G.pos.z,30));
+      else if(closing>4.2)
+        addCrime(0.22,'車に衝突した',witnessNear(G.pos.x,G.pos.z,26));
+    }
+  }
+  _pc.pvx=pvx;_pc.pvz=pvz;
+  if(kind==='traffic'&&ref){
+    ref.vx=otherVx;ref.vz=otherVz;
+    if(closing>2.4){
+      ref.damage=clamp(ref.damage+closing*1.2,0,100);
+      ref.ryVel=clamp(ref.ryVel+rand(-0.5,0.5)*closing*0.06,-1.5,1.5);
+      trafficAngry(ref,closing);
+    }
+  }else if(kind==='police'&&ref){
+    ref.vx=otherVx;ref.vz=otherVz;
+    if(closing>2.4){
+      ref.damage=clamp(ref.damage+closing*1.1,0,100);
+      ref.ryVel=clamp(ref.ryVel+rand(-0.5,0.5)*closing*0.06,-1.5,1.5);
+      if(closing>5)addCrime(0.5,'パトカーに衝突した',true);
+    }
+  }else if(kind==='parkedOwn'&&ref&&closing>3){
+    ref.record.condition=clamp(ref.record.condition-closing,5,100);
+  }
+}
+function resolvePlayerVehicleCollisions(dt){
+  const v=G.vehicle;
+  if(!v||G.scene!=='town')return;
+  const spec=currentVehicleSpec();
+  const dims=carDims(spec.body);
+  const playerMass=carMass(spec.body);
+  playerVehicleVelocity(_pv);
+  let pvx=_pv.x,pvz=_pv.z;
+  const speedNow=Math.hypot(pvx,pvz);
+
+  // --- pedestrians ---
+  for(let i=0;i<npcs.length;i++){
+    const n=npcs[i];
+    if(n.hitCooldown>0||n.state==='airborne'||n.state==='down'||n.state==='getup')continue;
+    const np=n.mesh.position;
+    const dx=np.x-G.pos.x,dz=np.z-G.pos.z;
+    if(dx*dx+dz*dz>22)continue;
+    const hit=circleVsCar(np.x,np.z,0.42,G.pos.x,G.pos.z,v.ry,dims);
+    if(!hit)continue;
+    if(speedNow<1.15){
+      // gentle nudge: pedestrian steps aside, car creeps
+      np.x+=hit.nx*(hit.depth+0.15);np.z+=hit.nz*(hit.depth+0.15);
+      npcFleeFrom(n,G.pos.x,G.pos.z,1.4,2.6);
+      v.speed*=0.9;
+    }else if(knockNPC(n,pvx,pvz,speedNow,'player')){
+      const loss=clamp(speedNow*0.055,0.25,1.5);
+      pvx-=pvx/Math.max(1,speedNow)*loss;
+      pvz-=pvz/Math.max(1,speedNow)*loss;
+      damagePlayerCar(speedNow*0.12,speedNow);
+    }
+  }
+  // --- remote players on foot: solid bump, no desync knockdown ---
+  for(const id in remotePlayers){
+    const rp=remotePlayers[id];
+    if(rp.scene!=='town'||rp.inCar)continue;
+    const dx=rp.pos.x-G.pos.x,dz=rp.pos.z-G.pos.z;
+    if(dx*dx+dz*dz>22)continue;
+    const hit=circleVsCar(rp.pos.x,rp.pos.z,0.42,G.pos.x,G.pos.z,v.ry,dims);
+    if(hit){
+      G.pos.x-=hit.nx*hit.depth;G.pos.z-=hit.nz*hit.depth;
+      pvx*=0.55;pvz*=0.55;
+      if(!v._remoteHonkAt||performance.now()-v._remoteHonkAt>2500){
+        v._remoteHonkAt=performance.now();sfx.honk();
+        toast('⚠️ 友達にぶつかりそう！',1800);
+      }
+    }
+  }
+  // --- knockable cones ---
+  for(let i=0;i<props.length;i++){
+    const pr=props[i];
+    if(pr.hitCooldown>0)continue;
+    const pp=pr.mesh.position;
+    const dx=pp.x-G.pos.x,dz=pp.z-G.pos.z;
+    if(dx*dx+dz*dz>20)continue;
+    if(circleVsCar(pp.x,pp.z,0.34,G.pos.x,G.pos.z,v.ry,dims)){
+      knockProp(pr,pvx,pvz,speedNow);
+      pvx*=0.985;pvz*=0.985;
+      if(speedNow>6)addCrime(0.05,'カラーコーンをなぎ倒した',witnessNear(pp.x,pp.z,24));
+    }
+  }
+  // --- other vehicles ---
+  _pc.pvx=pvx;_pc.pvz=pvz;_pc.dims=dims;_pc.mass=playerMass;
+  for(let i=0;i<traffic.length;i++){
+    const t=traffic[i];
+    considerPlayerVehicle(t.mesh,t.ry,t.bodyType,t.vx,t.vz,false,'traffic',t);
+  }
+  for(let i=0;i<WANTED.police.length;i++){
+    const p=WANTED.police[i];
+    if(!p.active)continue;
+    considerPlayerVehicle(p.mesh,p.ry,p.bodyType,p.vx,p.vz,false,'police',p);
+  }
+  // parked own car / delivery van (whichever we are not driving)
+  if(playerCarMesh&&playerCarMesh.visible&&v.mesh!==playerCarMesh){
+    const cur=currentCarRecord();
+    considerPlayerVehicle(playerCarMesh,playerCarMesh.rotation.y,
+      cur?cur.spec.body:'セダン',0,0,true,'parkedOwn',cur);
+  }
+  if(vanMesh&&v.mesh!==vanMesh){
+    considerPlayerVehicle(vanMesh,vanMesh.rotation.y,'バン',0,0,true,'van',null);
+  }
+  // remote players' cars: solid locally (their client keeps authority)
+  for(const id in remotePlayers){
+    const rp=remotePlayers[id];
+    if(rp.scene!=='town'||!rp.inCar||!rp.carMesh)continue;
+    considerPlayerVehicle(rp.carMesh,rp.carMesh.rotation.y,
+      rp.carMesh.userData.bodyType||'セダン',rp.velX||0,rp.velZ||0,true,'remote',rp);
+  }
+  pvx=_pc.pvx;pvz=_pc.pvz;
+  setPlayerVehicleVelocity(pvx,pvz);
+}
+function updateCollisionSystems(dt){
+  updateWanted(dt);
+  updateProps(dt);
+  updateSmoke(dt);
 }
 
 /* ---------- day / night & weather ---------- */
@@ -3336,6 +4482,7 @@ function currentVehicleSpec(){
   return cur?cur.spec:GENERIC_CAR;
 }
 function enterVehicle(kind){
+  if(G.knock)return;
   const mesh=kind==='van'?ensureVan():playerCarMesh;
   if(!mesh)return;
   if(kind!=='van'){
@@ -3346,7 +4493,7 @@ function enterVehicle(kind){
     }
   }
   G.inCar=true;
-  G.vehicle={kind,mesh,speed:0,ry:mesh.rotation.y};
+  G.vehicle={kind,mesh,speed:0,ry:mesh.rotation.y,impulseVx:0,impulseVz:0,spinVel:0,conditionTemp:100,buildingHitCooldown:0};
   G.pos.copy(mesh.position);
   playerMeshHolder.mesh.visible=false;
   toast(kind==='van'?'🚚 配達バンに乗った（W/Sで前後、A/Dでハンドル）'
@@ -3441,7 +4588,7 @@ addEventListener('pointercancel',()=>{camDrag=null;});
   }
 })();
 function doJump(){
-  if(!G.started||G.inCar||G.busy||panelOpen())return;
+  if(!G.started||G.inCar||G.busy||G.knock||panelOpen())return;
   if(G.onGround){G.vy=5.4;G.onGround=false;doEmote('jump',true);}
 }
 function doEmote(kind,silent){
@@ -3483,6 +4630,7 @@ function updateMovement(dt){
     ix+=joyVec.x;iz+=joyVec.y;
   }
   const mag=Math.hypot(ix,iz);
+  if(G.knock&&!G.inCar){updatePlayerKnock(dt);return;}
   if(G.inCar&&G.vehicle){
     updateDriving(dt,canMove?ix:0,canMove?iz:0);
     moveSpeedNow=Math.abs(G.vehicle.speed);
@@ -3530,14 +4678,19 @@ function updateDriving(dt,ix,iz){
   const v=G.vehicle;
   const spec=currentVehicleSpec();
   const cur=v.kind==='van'?null:currentCarRecord();
-  const condition=cur?cur.record.condition:100;
-  const condFactor=0.72+0.28*(condition/100);
+  const condition=cur?cur.record.condition:(v.conditionTemp==null?100:v.conditionTemp);
+  // heavy damage visibly hurts performance (smoke starts below 38%)
+  const condFactor=condition<25?0.52+0.48*(condition/100):0.72+0.28*(condition/100);
   const outOfFuel=!!(cur&&cur.record.fuel<=0.01);
   // game speed units: kei ~13, family ~17, sports up to ~27
   const topGame=clamp(spec.topSpeed/11.5,11,27.5)*condFactor;
   const accelRate=clamp(34-spec.accel100*1.9,8,26)*condFactor;
   const accel=-iz; // W = forward
-  if(accel>0&&!outOfFuel)v.speed+=accel*accelRate*dt*(1-Math.max(0,v.speed)/topGame*0.72);
+  if(accel>0&&!outOfFuel){
+    let sputter=1;
+    if(condition<14)sputter=0.72+0.28*Math.sin(performance.now()/90);
+    v.speed+=accel*accelRate*sputter*dt*(1-Math.max(0,v.speed)/topGame*0.72);
+  }
   else if(accel<0)v.speed+=accel*(accelRate+3)*dt;
   if(outOfFuel&&accel>0&&Math.abs(v.speed)<0.4){
     if(!v._fuelWarned||performance.now()-v._fuelWarned>5000){
@@ -3548,16 +4701,66 @@ function updateDriving(dt,ix,iz){
   v.speed-=v.speed*(0.22+spec.handling/700)*dt;
   v.speed=clamp(v.speed,-8,topGame);
   if(Math.abs(v.speed)>0.25){
-    const steer=1.05+spec.handling/95;
+    const steer=(1.05+spec.handling/95)*(condition<20?0.82:1);
     v.ry-=ix*dt*steer*clamp(Math.abs(v.speed)/6,0.25,1)*(v.speed<0?-1:1);
   }
+  // impact spin + lateral impulse from collisions decay like tyre grip
+  if(v.spinVel){
+    v.ry+=v.spinVel*dt;
+    v.spinVel*=Math.max(0,1-dt*2.6);
+    if(Math.abs(v.spinVel)<0.01)v.spinVel=0;
+  }
+  const grip=Math.max(0,1-dt*2.9);
+  v.impulseVx=(v.impulseVx||0)*grip;
+  v.impulseVz=(v.impulseVz||0)*grip;
+  if(v.buildingHitCooldown>0)v.buildingHitCooldown-=dt;
+
   const prevX=G.pos.x,prevZ=G.pos.z;
-  G.pos.x+=Math.sin(v.ry)*v.speed*dt;
-  G.pos.z+=Math.cos(v.ry)*v.speed*dt;
-  G.pos.x=clamp(G.pos.x,-55,55);G.pos.z=clamp(G.pos.z,-55,58);
-  const before={x:G.pos.x,z:G.pos.z};
-  collide(G.pos,spec.body==='軽'?1.15:1.45);
-  if(Math.abs(before.x-G.pos.x)+Math.abs(before.z-G.pos.z)>0.02)v.speed*=0.45;
+  const totalSpeed=Math.hypot(Math.sin(v.ry)*v.speed+v.impulseVx,
+                              Math.cos(v.ry)*v.speed+v.impulseVz);
+  // substep so a fast car cannot tunnel through people/cars/walls
+  const steps=clamp(Math.ceil(totalSpeed*dt/0.42),1,6);
+  const subDt=dt/steps;
+  const dims=carDims(spec.body);
+  for(let step=0;step<steps;step++){
+    G.pos.x+=(Math.sin(v.ry)*v.speed+v.impulseVx)*subDt;
+    G.pos.z+=(Math.cos(v.ry)*v.speed+v.impulseVz)*subDt;
+    G.pos.x=clamp(G.pos.x,-55,55);G.pos.z=clamp(G.pos.z,-55,58);
+    if(G.scene==='town'){
+      const hit=collideCarBody(G.pos,v.ry,dims);
+      if(hit&&hit.depth>0.005){
+        playerVehicleVelocity(_pv);
+        const vn=_pv.x*hit.nx+_pv.z*hit.nz;
+        if(vn<0){
+          const closing=-vn;
+          const restitution=closing>3.2?0.3:0.04;
+          let nvx=_pv.x-hit.nx*(1+restitution)*vn;
+          let nvz=_pv.z-hit.nz*(1+restitution)*vn;
+          // scrape friction along the wall
+          const tx=-hit.nz,tz=hit.nx;
+          const vt=nvx*tx+nvz*tz;
+          nvx-=tx*vt*0.16;nvz-=tz*vt*0.16;
+          setPlayerVehicleVelocity(nvx,nvz);
+          v.spinVel=clamp((v.spinVel||0)+vt*0.035,-1.5,1.5);
+          if(closing>2.1&&v.buildingHitCooldown<=0){
+            v.buildingHitCooldown=0.45;
+            sfx.thud(clamp(closing/12,0.3,1));
+            damagePlayerCar((closing-1.4)*1.55,closing);
+            panicNearby(G.pos.x,G.pos.z,12,null);
+            if(closing>6.2)addCrime(0.42,'建物に激突した',witnessNear(G.pos.x,G.pos.z,28));
+          }
+        }
+      }
+      resolvePlayerVehicleCollisions(subDt);
+      // a vehicle push may shove us into a wall: settle once more
+      const settle=collideCarBody(G.pos,v.ry,dims);
+      if(settle&&settle.depth>0.005){
+        playerVehicleVelocity(_pv);
+        const vn=_pv.x*settle.nx+_pv.z*settle.nz;
+        if(vn<0)setPlayerVehicleVelocity(_pv.x-settle.nx*vn,_pv.z-settle.nz*vn);
+      }
+    }
+  }
   const travelled=dist2d(prevX,prevZ,G.pos.x,G.pos.z);
   if(cur&&travelled>0){
     // town-scale consumption (x9) so fuel matters in a small town
@@ -3577,6 +4780,7 @@ function updateDriving(dt,ix,iz){
   G.camYaw=angleLerp(G.camYaw,v.ry+Math.PI,dt*1.6);
   updateCarHud();
 }
+
 function updateCamera(dt){
   const dist=G.inCar?10.5:(G.scene==='town'?7.6:5.4);
   const target=new THREE.Vector3(G.pos.x,G.pos.y+1.75,G.pos.z);
@@ -3703,7 +4907,7 @@ function updateInteract(dt){
   if(G.job)refreshJobDistance();
 }
 function doAction(){
-  if(!G.started||G.busy||panelOpen()||G.placement)return;
+  if(!G.started||G.busy||G.knock||panelOpen()||G.placement)return;
   const t=G.interactTarget||findInteract();
   if(t)t.fn();
 }
@@ -3771,7 +4975,7 @@ function helpPanel(){
    'カメラ：マウス・指でドラッグ<br>'+
    'アクション：Eキー／緑のボタン（店に入る・作業する）<br>'+
    'ジャンプ：Space ／ 手を振る：Q<br>'+
-   '車：W/Sで前後、A/Dでハンドル。カーショップで国産車中心に全'+CAR_CATALOG.length+'種（年式・グレード別）から選べて、ガレージに3台まで所有・売却・乗り換えができる。燃料が減るのでガソリンスタンド（街の東北）かカーショップで給油、状態が落ちたら整備しよう。<br><br>'+
+   '車：W/Sで前後、A/Dでハンドル。カーショップで国産車中心に全'+CAR_CATALOG.length+'種（年式・グレード別）から選べて、ガレージに3台まで所有・売却・乗り換えができる。燃料が減るのでガソリンスタンド（街の東北）かカーショップで給油、状態が落ちたら整備しよう。<br>🚓 車は歩行者・他の車・建物・カラーコーンとぶつかる。事故や歩行者を跳ねると指名手配★が上がってパトカーが追ってくる。止まって囲まれると罰金、逃げ切れば解除。車の状態が落ちると煙が出て走りも悪くなる。<br><br>'+
    '仕事は店の中を実際に歩いて働くシフト制。光る緑マーカーが次の作業先。'+
    '「正しい棚・区画・届け先」を選ぶ場面ではマーカーが消えるので、自分で判断して歩いて行こう。<br><br>'+
    '住まい：街の西側の不動産屋で引っ越し・一戸建て購入、家具屋で家具購入。'+
@@ -3803,6 +5007,12 @@ function drawMinimap(){
       mmx.beginPath();mmx.arc(X(markerTarget.x),Y(markerTarget.z),7,0,7);mmx.fill();
       mmx.strokeStyle='#ffffff';mmx.lineWidth=2.5;mmx.stroke();mmx.lineWidth=1;
     }
+    WANTED.police.forEach(pol=>{
+      if(!pol.active)return;
+      mmx.fillStyle=Math.sin(performance.now()/180)>0?'#ff2a2a':'#2a6bff';
+      mmx.beginPath();mmx.arc(X(pol.mesh.position.x),Y(pol.mesh.position.z),6,0,7);mmx.fill();
+      mmx.strokeStyle='#fff';mmx.lineWidth=2;mmx.stroke();mmx.lineWidth=1;
+    });
     Object.values(remotePlayers).forEach(rp=>{
       if(rp.scene!=='town')return;
       mmx.fillStyle='#'+rp.color.toString(16).padStart(6,'0');
@@ -4009,7 +5219,7 @@ function applyPresence(p,fromRoster){
     rp={id:p.id,name:p.name,color:p.color,mesh,
         pos:new THREE.Vector3(p.x,p.y||0,p.z),ry:p.ry,scene:p.scene,
         inCar:!!p.inCar,carMesh:null,lastSeen:performance.now(),
-        emote:null,emoteT:0,jumpT:-1,lastPresence:p,speedEst:0};
+        emote:null,emoteT:0,jumpT:-1,lastPresence:p,speedEst:0,velX:0,velZ:0};
     remotePlayers[p.id]=rp;
     if(!fromRoster)toast('👋 '+p.name+' が街に来た！');
     if(!S.metFriend){S.metFriend=true;saveGame();checkGoals();}
@@ -4060,13 +5270,18 @@ function updateRemotes(dt){
     rp.mesh.visible=sameScene&&!rp.inCar;
     if(rp.carMesh)rp.carMesh.visible=sameScene&&rp.inCar;
     if(!sameScene)return;
-    const prev=rp.mesh.position.clone();
     const target=rp.inCar&&rp.carMesh?rp.carMesh.position:rp.mesh.position;
+    const prevX=target.x,prevZ=target.z;
     target.lerp(new THREE.Vector3(rp.pos.x,rp.inCar?0:rp.pos.y,rp.pos.z),
                 1-Math.pow(0.000001,dt));
     const obj=rp.inCar&&rp.carMesh?rp.carMesh:rp.mesh;
     obj.rotation.y=angleLerp(obj.rotation.y,rp.ry,dt*9);
-    const moved=dist2d(prev.x,prev.z,rp.mesh.position.x,rp.mesh.position.z);
+    if(dt>0){
+      const instVx=(target.x-prevX)/dt,instVz=(target.z-prevZ)/dt;
+      rp.velX=lerp(rp.velX||0,instVx,0.4);
+      rp.velZ=lerp(rp.velZ||0,instVz,0.4);
+    }
+    const moved=dist2d(prevX,prevZ,target.x,target.z);
     rp.speedEst=lerp(rp.speedEst,dt>0?moved/dt:0,0.35);
     if(rp.emote){rp.emoteT+=dt;if(rp.emoteT>1.6)rp.emote=null;}
     let jumpY=0;
@@ -4192,6 +5407,7 @@ function loop(){
     updateCamera(dt);
     updateNPCs(dt);
     updateRemotes(dt);
+    updateCollisionSystems(dt);
     updateInteract(dt);
     updateTiming(dt);
     updateProgress(dt);
