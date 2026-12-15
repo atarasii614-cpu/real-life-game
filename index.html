@@ -23,11 +23,36 @@
   .hudBtn{pointer-events:auto;background:rgba(20,28,40,.78);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:10px;padding:7px 12px;font-size:13px;cursor:pointer}
   .hudBtn:active{background:rgba(70,110,180,.9)}
   #roomInfo{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:rgba(20,28,40,.65);color:#fff;border-radius:10px;padding:5px 12px;font-size:12px;white-space:nowrap}
-  /* job card */
-  #jobCard{position:absolute;top:44px;left:50%;transform:translateX(-50%);background:rgba(255,252,240,.96);color:#333;border:2px solid #e8a33d;border-radius:14px;padding:9px 16px;text-align:center;max-width:92vw;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-  #jobCard .order{font-size:12px;color:#b06a00;font-weight:bold}
-  #jobCard .step{font-size:17px;font-weight:bold;margin:2px 0}
-  #jobCard .sub{font-size:12px;color:#666}
+  /* job HUD: one slim strip by default, details only on tap */
+  #jobCard{position:absolute;top:44px;left:50%;transform:translateX(-50%);width:min(520px,54vw);
+    color:#333;pointer-events:auto;z-index:11}
+  #jobBar{display:flex;align-items:stretch;gap:6px}
+  #jobStrip{flex:1;min-width:0;min-height:38px;display:flex;align-items:center;gap:8px;
+    background:rgba(255,252,240,.94);color:#333;border:2px solid #e8a33d;border-radius:999px;
+    padding:4px 10px 4px 6px;font:inherit;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.22)}
+  #jobProgress{flex:none;background:#fff0d2;color:#9a5b00;border-radius:999px;padding:2px 8px;
+    font-size:12px;font-weight:bold;white-space:nowrap}
+  #jobStep{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    text-align:left;font-size:15px;font-weight:bold}
+  #jobDistance{flex:none;min-width:40px;text-align:right;font-size:12px;color:#666;white-space:nowrap}
+  #jobCombo{flex:none;font-size:12px;color:#b06a00;white-space:nowrap}
+  #jobToggleIcon{flex:none;width:16px;text-align:center;color:#9a5b00;transition:transform .18s}
+  #jobCard.expanded #jobToggleIcon{transform:rotate(180deg)}
+  #jobQuitBtn{flex:none;width:38px;min-height:38px;border-radius:50%;border:2px solid rgba(255,255,255,.75);
+    background:rgba(20,28,40,.72);color:#fff;font-size:15px;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.22)}
+  #jobStrip:focus-visible,#jobQuitBtn:focus-visible,#jobQuitDetail:focus-visible{outline:3px solid #2e75b6;outline-offset:2px}
+  #jobDetails{margin-top:6px;background:rgba(255,252,240,.97);border:2px solid #e8a33d;border-radius:14px;
+    padding:10px 12px;text-align:left;max-height:min(46vh,360px);overflow-y:auto;
+    box-shadow:0 5px 16px rgba(0,0,0,.28)}
+  #jobCard .order{font-size:13px;color:#b06a00;font-weight:bold}
+  #jobCard .sub{font-size:12.5px;color:#555;margin-top:2px;overflow-wrap:anywhere}
+  #jobDetailMeta{font-size:12.5px;color:#555;margin-top:7px;line-height:1.5}
+  #jobOrderList{margin:7px 0 9px 20px;font-size:12.5px;line-height:1.5;color:#555}
+  #jobOrderList li{overflow-wrap:anywhere}
+  #jobOrderList li.current{color:#333;font-weight:bold}
+  #jobOrderList li.done{color:#999;text-decoration:line-through}
+  #jobQuitDetail{width:100%;padding:9px;border:none;border-radius:9px;background:#f1e3e3;
+    color:#8a2f2f;font:inherit;font-weight:bold;cursor:pointer}
   #carryInfo{position:absolute;bottom:118px;left:50%;transform:translateX(-50%);background:rgba(20,28,40,.75);color:#ffe9a8;border-radius:10px;padding:5px 14px;font-size:13px}
   /* prompt / action */
   #prompt{position:absolute;bottom:170px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;border-radius:10px;padding:7px 16px;font-size:14px;white-space:nowrap}
@@ -100,12 +125,20 @@
     #topRight{top:calc(6px + env(safe-area-inset-top));right:calc(6px + env(safe-area-inset-right));gap:5px}
     #minimap{width:72px;height:72px;border-radius:10px;border-width:1.5px}
     .hudBtn{padding:6px 9px;font-size:11.5px;border-radius:9px;min-height:34px}
-    /* job card sits under the status box, clear of the right column */
+    /* slim job strip under the status box, clear of the right column */
     #jobCard{top:calc(104px + env(safe-area-inset-top));left:calc(6px + env(safe-area-inset-left));
-      transform:none;max-width:calc(100vw - 118px);padding:6px 10px;text-align:left;border-radius:11px}
-    #jobCard .order{font-size:11px}
-    #jobCard .step{font-size:14px}
-    #jobCard .sub{font-size:11px}
+      transform:none;width:calc(100vw - 118px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+    #jobBar{gap:5px}
+    #jobStrip{min-height:37px;gap:6px;padding:3px 8px 3px 5px;border-width:1.5px}
+    #jobProgress{font-size:11.5px;padding:2px 7px}
+    #jobStep{font-size:13.5px}
+    #jobDistance{min-width:34px;font-size:11.5px}
+    #jobCombo{font-size:11.5px}
+    #jobToggleIcon{width:13px}
+    #jobQuitBtn{width:37px;min-height:37px;font-size:14px}
+    #jobDetails{max-height:42dvh;padding:9px 10px;border-width:1.5px;border-radius:12px}
+    #jobCard .order{font-size:12px}
+    #jobCard .sub,#jobDetailMeta,#jobOrderList{font-size:12px}
     #carryInfo{bottom:calc(150px + env(safe-area-inset-bottom));font-size:12px;padding:4px 10px;max-width:70vw;text-align:center}
     #prompt{bottom:calc(192px + env(safe-area-inset-bottom));font-size:13px;padding:6px 12px;
       white-space:normal;text-align:center;max-width:64vw}
@@ -129,6 +162,7 @@
     .panel{padding:16px;max-height:94dvh;border-radius:15px}
     .title{font-size:23px}
   }
+  @media (max-width:360px){#jobCombo{display:none!important}}
 </style>
 </head>
 <body>
@@ -149,9 +183,23 @@
     <button class="hudBtn" id="menuBtn">📋 メニュー</button>
   </div>
   <div id="jobCard" class="hidden">
-    <div class="order" id="jobOrder"></div>
-    <div class="step" id="jobStep"></div>
-    <div class="sub" id="jobSub"></div>
+    <div id="jobBar">
+      <button id="jobStrip" type="button" aria-expanded="false" aria-controls="jobDetails" aria-label="仕事の詳細を開く">
+        <span id="jobProgress"></span>
+        <span id="jobStep"></span>
+        <span id="jobCombo" class="hidden"></span>
+        <span id="jobDistance">—</span>
+        <span id="jobToggleIcon" aria-hidden="true">⌄</span>
+      </button>
+      <button id="jobQuitBtn" type="button" aria-label="シフトを終了する" title="シフトを終了する">✕</button>
+    </div>
+    <div id="jobDetails" class="hidden">
+      <div class="order" id="jobOrder"></div>
+      <div class="sub" id="jobSub"></div>
+      <div id="jobDetailMeta"></div>
+      <ol id="jobOrderList"></ol>
+      <button id="jobQuitDetail" type="button">⏹️ シフトを終了する</button>
+    </div>
   </div>
   <div id="carryInfo" class="hidden"></div>
   <div id="prompt" class="hidden"></div>
@@ -1588,6 +1636,7 @@ function startShift(type){
   const u=playerMeshHolder.mesh.userData;u.cap.visible=true;
   setCarry(null);
   toast('▶ '+def.name+'開始！光るマーカーを追って働こう',3600);
+  setJobHudExpanded(false);
   sfx.ok();updateJobHUD();
 }
 function currentStep(){
@@ -1600,31 +1649,87 @@ function stationWorld(placeId,stationId){
   const s=inter&&inter.stations[stationId];
   return s?{x:s.wx,z:s.wz,label:s.label}:null;
 }
+let jobHudExpanded=false,_jobDistanceCache='';
+function setJobHudExpanded(expanded){
+  jobHudExpanded=!!expanded;
+  const card=$('jobCard'),details=$('jobDetails'),strip=$('jobStrip');
+  if(card)card.classList.toggle('expanded',jobHudExpanded);
+  if(details)details.classList.toggle('hidden',!jobHudExpanded);
+  if(strip){
+    strip.setAttribute('aria-expanded',String(jobHudExpanded));
+    strip.setAttribute('aria-label',jobHudExpanded?'仕事の詳細を閉じる':'仕事の詳細を開く');
+  }
+}
+function refreshJobDistance(){
+  const el=$('jobDistance');if(!el)return;
+  let text='—';
+  if(G.job&&markerTarget){
+    const d=dist2d(G.pos.x,G.pos.z,markerTarget.x,markerTarget.z);
+    text=Math.max(0,d-(G.job.type==='delivery'?2:1)).toFixed(0)+'m';
+  }else if(G.job&&G.job.type!=='delivery'){
+    const step=currentStep();
+    if(step&&step.kind==='judge')text='判断';
+  }
+  if(text!==_jobDistanceCache){_jobDistanceCache=text;el.textContent=text;}
+}
+function renderJobDetails(job,heading,currentTitle,labels){
+  $('jobOrder').textContent=heading;
+  $('jobSub').textContent=currentTitle||'';
+  const bonusNote=(job.misses===0?'　✨ノーミス賞対象 +'+yen(1500)+'（全完了時）':'');
+  $('jobDetailMeta').textContent='完了 '+job.doneOrders+'件　稼ぎ '+yen(job.earned)+
+    '　🔥コンボ '+job.combo+'　ミス '+job.misses+'回'+bonusNote;
+  const list=$('jobOrderList');
+  list.textContent='';
+  labels.forEach((label,i)=>{
+    const li=document.createElement('li');
+    li.textContent=label;
+    if(i<job.orderIdx)li.className='done';
+    else if(i===job.orderIdx)li.className='current';
+    list.appendChild(li);
+  });
+}
 function updateJobHUD(){
   const card=$('jobCard');
-  if(!G.job){card.classList.add('hidden');marker.visible=false;markerTarget=null;return;}
-  card.classList.remove('hidden');
-  if(G.job.type==='delivery'){
-    const t=G.job.targets[G.job.orderIdx];
-    $('jobOrder').textContent='🚚 配達 '+(G.job.orderIdx+1)+' / '+G.job.targets.length+
-      '　稼ぎ '+yen(G.job.earned);
-    $('jobStep').textContent=t?('緑のマーカーへ配達：'+t.name):'';
-    $('jobSub').textContent='車でマーカーに入って「配達する」';
-    if(t){markerTarget={x:t.x,z:t.z};marker.position.set(t.x,0,t.z);marker.visible=true;}
+  if(!G.job){
+    setJobHudExpanded(false);
+    card.classList.add('hidden');marker.visible=false;markerTarget=null;
+    refreshJobDistance();
     return;
   }
-  const job=G.job,order=job.orders[job.orderIdx],step=currentStep();
-  $('jobOrder').textContent=job.def.name+'　'+(job.orderIdx+1)+' / '+job.orders.length+
-    '件目　🔥コンボ '+job.combo+'　稼ぎ '+yen(job.earned);
+  const job=G.job;
+  card.classList.remove('hidden');
+  const combo=$('jobCombo');
+  combo.textContent=job.combo>0?'🔥'+job.combo:'';
+  combo.classList.toggle('hidden',job.combo<=0);
+  if(job.type==='delivery'){
+    const t=job.targets[job.orderIdx];
+    $('jobProgress').textContent=(job.orderIdx+1)+'/'+job.targets.length;
+    $('jobStep').textContent=t?('配達：'+t.name):'配達完了';
+    $('jobStep').title=$('jobStep').textContent;
+    if(t){markerTarget={x:t.x,z:t.z};marker.position.set(t.x,0,t.z);marker.visible=true;}
+    else{marker.visible=false;markerTarget=null;}
+    renderJobDetails(job,'🚚 配達シフト　'+(job.orderIdx+1)+' / '+job.targets.length+'件目',
+      t?('現在の配達先：'+t.name+'（車で緑のマーカーに入って「配達する」）'):'',
+      job.targets.map(x=>'配達先：'+x.name));
+    refreshJobDistance();
+    return;
+  }
+  const order=job.orders[job.orderIdx],step=currentStep();
+  $('jobProgress').textContent=(job.orderIdx+1)+'/'+job.orders.length;
   $('jobStep').textContent=step?step.text:'';
-  $('jobSub').textContent=order?order.title:'';
+  $('jobStep').title=$('jobStep').textContent;
   if(step&&step.kind!=='judge'){
     const w=stationWorld(job.def.place,step.station);
     if(w){markerTarget=w;marker.position.set(w.x,0,w.z);marker.visible=true;}
+    else{marker.visible=false;markerTarget=null;}
   }else{
     marker.visible=false;markerTarget=null;
-    if(step)$('jobSub').textContent=(order?order.title+'　':'')+'（マーカーなし：自分で選んで歩いて行こう）';
   }
+  const note=step&&step.kind==='judge'?'（マーカーなし：自分で選んで歩いて行こう）':'';
+  renderJobDetails(job,job.def.name+'　'+(job.orderIdx+1)+' / '+job.orders.length+'件目',
+    order?order.title+note:'',
+    job.orders.map(o=>o.title));
+  refreshJobDistance();
 }
 function jobMiss(msg){
   if(!G.job)return;
@@ -1691,6 +1796,9 @@ function quitShift(){
     finishShift(false);
   });
 }
+$('jobStrip').onclick=()=>setJobHudExpanded(!jobHudExpanded);
+$('jobQuitBtn').onclick=e=>{e.stopPropagation();quitShift();};
+$('jobQuitDetail').onclick=()=>quitShift();
 /* called when player presses action near a station during a shift.
    returns true if handled */
 function tryJobInteract(stationId){
@@ -1764,6 +1872,7 @@ function startDelivery(){
          orderIdx:0,combo:0,misses:0,earned:0,doneOrders:0,orderStart:performance.now()};
   playerMeshHolder.mesh.userData.cap.visible=true;
   toast('🚚 配達シフト開始！配達バンに乗って緑マーカーへ',3800);
+  setJobHudExpanded(false);
   updateJobHUD();
 }
 function endDeliveryCleanup(){
@@ -2065,7 +2174,7 @@ function findInteract(){
   });
   return best;
 }
-let interactTimer=0,_promptShown=null,_jobSubCache='';
+let interactTimer=0,_promptShown=null;
 function updateInteract(dt){
   interactTimer-=dt;
   if(interactTimer>0)return;
@@ -2084,18 +2193,8 @@ function updateInteract(dt){
       btn.disabled=true;
     }
   }
-  // job distance readout
-  if(G.job&&markerTarget){
-    const d=dist2d(G.pos.x,G.pos.z,markerTarget.x,markerTarget.z);
-    let text;
-    if(G.job.type!=='delivery'){
-      const order=G.job.orders[G.job.orderIdx];
-      text=(order?order.title+'　':'')+'次の場所まで '+Math.max(0,d-1).toFixed(0)+'m';
-    }else{
-      text='配達先まで '+Math.max(0,d-2).toFixed(0)+'m（車でマーカーに入って「配達する」）';
-    }
-    if(text!==_jobSubCache){_jobSubCache=text;$('jobSub').textContent=text;}
-  }
+  // compact job distance readout in the strip
+  if(G.job)refreshJobDistance();
 }
 function doAction(){
   if(!G.started||G.busy||panelOpen())return;
